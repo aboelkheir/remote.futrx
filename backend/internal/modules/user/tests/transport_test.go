@@ -57,7 +57,7 @@ func TestUsersRoutes(t *testing.T) {
 		{"member bad path", mux, &member, http.MethodGet, user.UserRoute, "", http.StatusForbidden, "admin only"},
 		{"list", mux, &admin, http.MethodGet, user.UsersRoute, "", http.StatusOK, `{"email":"member@example.com","role":"","addedAt":2}`},
 		{"collection method", mux, &admin, http.MethodPut, user.UsersRoute, "", http.StatusMethodNotAllowed, "method not allowed"},
-		{"invite without Google", mux, &admin, http.MethodPost, user.UsersRoute, "{", http.StatusConflict, "configure Google sign-in before adding users"},
+		{"invite without Google", mux, &admin, http.MethodPost, user.UsersRoute, `{"email":"new@example.com"}`, http.StatusConflict, "configure Google sign-in before adding users"},
 		{"invite bad json", enabled, &admin, http.MethodPost, user.UsersRoute, "{", http.StatusBadRequest, "invalid json"},
 		{"invite bad role", enabled, &admin, http.MethodPost, user.UsersRoute, `{"email":"new@example.com","role":"root"}`, http.StatusBadRequest, "role must be 'admin' or empty"},
 		{"invite bad email", enabled, &admin, http.MethodPost, user.UsersRoute, `{"email":"nope"}`, http.StatusBadRequest, "invalid email"},
@@ -98,5 +98,39 @@ func TestUsersRoutesAnswer500WhenTheStoreFails(t *testing.T) {
 	got := serve(mux, &admin, http.MethodGet, user.UsersRoute, "")
 	if got.Code != http.StatusInternalServerError || got.Body.String() != `{"error":"disk on fire"}`+"\n" {
 		t.Fatalf("list = %d %q, want 500 with the store's message", got.Code, got.Body)
+	}
+}
+
+func TestLocalMemberPersistence(t *testing.T) {
+	dir := t.TempDir()
+	users, err := service.Open(dir, service.WithPasswordHasher(func(p string) (string, error) { return "private-hash", nil }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	transport.New(users).RegisterRoutes(mux)
+	body := `{"email":"Demo","password":"example-password"}`
+	for _, tc := range []struct {
+		who    *coreaccess.Caller
+		status int
+	}{{&member, 403}, {&admin, 201}, {&admin, 409}} {
+		resp := serve(mux, tc.who, http.MethodPost, user.UsersRoute, body)
+		if resp.Code != tc.status || strings.Contains(resp.Body.String(), "private-hash") || strings.Contains(resp.Body.String(), "example-password") {
+			t.Fatalf("unexpected response %d", resp.Code)
+		}
+	}
+	reopened, err := service.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := reopened.Get(t.Context(), "demo@local.invalid")
+	if err != nil || row == nil || row.PasswordHash != "private-hash" || row.Role != "" {
+		t.Fatal("local member not persisted")
+	}
+	if err := reopened.Remove(t.Context(), admin, row.Email); err != nil {
+		t.Fatal(err)
+	}
+	if row, _ := users.Get(t.Context(), row.Email); row != nil {
+		t.Fatal("credential survived removal")
 	}
 }

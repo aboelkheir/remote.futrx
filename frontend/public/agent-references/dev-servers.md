@@ -13,17 +13,29 @@ Use the `Project slug` supplied in the project instructions. If it is absent, us
 
 Use `https://<slug>--<port>.dev.<installation-host>`. The installation host is the hostname of this reference URL. For example, on `remote.example.com`, slug `demo` and port `5173` give `https://demo--5173.dev.remote.example.com`.
 
+## Existing localhost apps
+
+When the requested web app is already running on loopback, verify the owner
+and port with ss and curl. For that HTTP app only, run the following in the
+project container, substituting its actual port. Use ::1 for IPv6 listeners.
+The bridge binds only the project interface, preserving the original port,
+root-relative assets and WebSocket upgrades. Stop the unit when stopping the app.
+Never bridge a database, debugger, admin service or an unidentified listener.
+
+    systemd-run --unit=preview-5173 --collect /usr/local/bin/odoo-preview 5173 127.0.0.1
+
 ## Start
 
 1. Choose an HTTP port from 1024 through 65535. Check it with `ss -ltnp 'sport = :5173'` (replace the example port). Reuse a healthy server for the same app. If another process owns the port, choose a free one.
 2. Bind the app to `0.0.0.0` on that port. Add the exact preview hostname to the framework's allowlist if required. Keep databases and other private services on loopback.
-3. Start a named systemd service. Adapt this Vite example to the app's working directory, executable, and flags. Pass required environment variables by name with `--setenv=NAME`.
+3. Start a named systemd service. Replace the example preview hostname with the exact project host. Adapt this Vite example to the app's working directory, executable, and flags. Pass required environment variables by name with `--setenv=NAME`.
 
 ```bash
 if ! systemctl is-active --quiet demo-dev-5173.service; then
   systemd-run --unit=demo-dev-5173 --collect --service-type=exec \
     --working-directory=/workspace/demo --property=Restart=on-failure \
     --property=RestartSec=2s \
+    --setenv=__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=demo--5173.dev.remote.example.com \
     /usr/bin/npm run dev -- --host 0.0.0.0 --port 5173 --strictPort
 fi
 ```

@@ -25,10 +25,11 @@ var emailPattern = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
 // Service owns the directory of registered users. It refuses to leave the
 // directory without an administrator, and only administrators may change it.
 type Service struct {
-	repo    Repository
-	cleanup RemovalCleanup
-	signIn  SignIn
-	audit   coreaudit.Recorder
+	hashPassword func(string) (string, error)
+	repo         Repository
+	cleanup      RemovalCleanup
+	signIn       SignIn
+	audit        coreaudit.Recorder
 }
 
 // Repository is the storage port for the users table. Implementations must
@@ -92,6 +93,32 @@ func (s *Service) Registration(ctx context.Context, email string) (int64, bool, 
 		return 0, false, err
 	}
 	return row.AddedAt, true, nil
+}
+
+// WithPasswordHasher enables local members using the server's password policy.
+func WithPasswordHasher(hash func(string) (string, error)) Option {
+	return func(s *Service) { s.hashPassword = hash }
+}
+
+var localName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{2,31}$`)
+
+// InviteLocal creates a password identity in a reserved, non-routable namespace.
+func (s *Service) InviteLocal(ctx context.Context, caller coreaccess.Caller, name, password string, role user.Role) (user.User, error) {
+	if err := s.AuthorizeAdmin(caller); err != nil {
+		return user.User{}, err
+	}
+	name = user.NormalizeEmail(name)
+	if !localName.MatchString(name) || s.hashPassword == nil {
+		return user.User{}, user.ErrInvalidLocal
+	}
+	hash, err := s.hashPassword(password)
+	if err != nil || hash == "" {
+		return user.User{}, user.ErrInvalidLocal
+	}
+	email := name + "@local.invalid"
+	added, err := s.add(ctx, email, role, caller.Email, hash)
+	s.record(ctx, coreaudit.ActionUserInvite, email, coreaudit.Meta{"role": string(role), "method": "password"}, err)
+	return added, err
 }
 
 // With returns a copy of s over the same store with options applied on top
@@ -228,7 +255,7 @@ func (s *Service) Invite(ctx context.Context, caller coreaccess.Caller, email st
 // Add validates email + role, lowercases, fails if the user already exists.
 // addedBy is the admin who initiated the add (empty for bootstrap).
 func (s *Service) Add(ctx context.Context, email string, role user.Role, addedBy string) (user.User, error) {
-	added, err := s.add(ctx, email, role, addedBy)
+	added, err := s.add(ctx, email, role, addedBy, "")
 	s.record(ctx, coreaudit.ActionUserInvite, email, coreaudit.Meta{"role": string(role), "addedBy": user.NormalizeEmail(addedBy)}, err)
 	return added, err
 }
@@ -283,7 +310,7 @@ func (s *Service) record(ctx context.Context, action, email string, meta coreaud
 
 // add stores a new user after checking the email, the role, and that the
 // email is not registered yet.
-func (s *Service) add(ctx context.Context, email string, role user.Role, addedBy string) (user.User, error) {
+func (s *Service) add(ctx context.Context, email string, role user.Role, addedBy, hash string) (user.User, error) {
 	if s == nil || s.repo == nil {
 		return user.User{}, user.ErrNotFound
 	}
@@ -302,10 +329,11 @@ func (s *Service) add(ctx context.Context, email string, role user.Role, addedBy
 		return user.User{}, user.ErrAlreadyExists
 	}
 	u := user.User{
-		Email:   email,
-		Role:    role,
-		AddedAt: time.Now().UnixMilli(),
-		AddedBy: user.NormalizeEmail(addedBy),
+		PasswordHash: hash,
+		Email:        email,
+		Role:         role,
+		AddedAt:      time.Now().UnixMilli(),
+		AddedBy:      user.NormalizeEmail(addedBy),
 	}
 	if err := s.repo.Add(ctx, u); err != nil {
 		return user.User{}, err

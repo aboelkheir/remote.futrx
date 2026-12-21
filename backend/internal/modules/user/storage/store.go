@@ -28,7 +28,8 @@ type Store struct {
 
 // usersFile is the shape of users.json.
 type usersFile struct {
-	Users []user.User `json:"users"`
+	Users     []user.User       `json:"users"`
+	Passwords map[string]string `json:"localPasswordHashes,omitempty"`
 }
 
 // New returns a Store that keeps its file in dataDir, creating the folder if
@@ -172,6 +173,7 @@ func (s *Store) loadLocked() (map[string]user.User, error) {
 			continue
 		}
 		u.Email = em
+		u.PasswordHash = f.Passwords[em]
 		u.Role = user.NormalizeRole(string(u.Role))
 		m[em] = u
 	}
@@ -181,8 +183,11 @@ func (s *Store) loadLocked() (map[string]user.User, error) {
 // saveLocked writes m sorted by email, replacing the file through a temporary
 // copy. The caller holds s.mu.
 func (s *Store) saveLocked(m map[string]user.User) error {
-	out := usersFile{Users: make([]user.User, 0, len(m))}
+	out := usersFile{Passwords: make(map[string]string), Users: make([]user.User, 0, len(m))}
 	for _, u := range m {
+		if u.PasswordHash != "" {
+			out.Passwords[u.Email] = u.PasswordHash
+		}
 		out.Users = append(out.Users, u)
 	}
 	sort.Slice(out.Users, func(i, j int) bool {

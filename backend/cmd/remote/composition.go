@@ -551,6 +551,7 @@ func newUsers(
 	options := []userservice.Option{
 		userservice.WithAudit(auditLog),
 		userservice.WithSignIn(auth),
+		userservice.WithPasswordHasher(authservice.HashPassword),
 		userservice.WithRemovalCleanup(cleanup),
 	}
 	if users == nil {

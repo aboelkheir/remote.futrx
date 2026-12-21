@@ -6,7 +6,7 @@ export interface UserDirectory {
   users: User[] | null;
   loading: boolean;
   error: string | null;
-  add: (email: string, role: UserRole) => Promise<void>;
+  add: (email: string, role: UserRole, password?: string) => Promise<void>;
   remove: (email: string) => Promise<void>;
   setRole: (email: string, role: UserRole) => Promise<void>;
 }
@@ -32,8 +32,12 @@ export function useUserDirectory(enabled: boolean): UserDirectory {
     if (enabled) void load();
   }, [enabled, load]);
 
-  async function add(email: string, role: UserRole): Promise<void> {
-    const created = await userService.add({ email, role });
+  async function add(
+    email: string,
+    role: UserRole,
+    password?: string,
+  ): Promise<void> {
+    const created = await userService.add({ email, role, password });
     setUsers((current) => {
       const next = current ? [...current] : [];
       next.push(created);

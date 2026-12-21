@@ -106,7 +106,7 @@
             # one <slug>--<port> origin, so this is the only block that can
             # ever see it, and the app inside must not be able to read it.
             # The app's own cookies pass through untouched.
-            header_up Cookie `(?:^|;\s*)(?:remote_session|remote_2fa_pending|remote_oauth_state|return_to)=[^;]*` ""
+            header_up Cookie `(?:^|;\s*)(?:remote_session|remote_2fa_pending|remote_oauth_state|remote_share|return_to)=[^;]*` ""
         }
     }
     respond "Use <slug>--<port>.dev.{{.Hostname}} (e.g. myproj--3000.dev.{{.Hostname}})" 400

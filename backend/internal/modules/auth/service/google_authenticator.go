@@ -117,7 +117,7 @@ func (a *GoogleAuthenticator) authorize(ctx context.Context, user User) error {
 	if a.users == nil {
 		return errors.New("users directory is not configured")
 	}
-	if a.isLocalAdmin(user.Email) {
+	if a.isLocalAdmin(user.Email) || strings.HasSuffix(NormalizeEmail(user.Email), "@local.invalid") {
 		return auth.ErrLocalAdminPasswordOnly
 	}
 	registered, err := a.users.IsRegistered(ctx, user.Email)

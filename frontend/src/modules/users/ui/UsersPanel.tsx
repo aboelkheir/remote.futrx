@@ -24,7 +24,7 @@ interface UsersPanelProps {
   canAddUsers: boolean;
   customRoles: RbacRole[];
   bindings: RbacBinding[];
-  onAdd: (email: string, role: UserRole) => Promise<void>;
+  onAdd: (email: string, role: UserRole, password?: string) => Promise<void>;
   onRemove: (email: string) => Promise<void>;
   onSetRole: (email: string, role: UserRole) => Promise<void>;
   onBindRole: (email: string, roleId: string) => Promise<void>;
@@ -92,17 +92,16 @@ export function UsersPanel({
             <div class="text-accent-red break-words">{error}</div>
           </div>
         )}
-        {canAddUsers ? (
-          <AddUserForm
-            customRoles={customRoles}
-            onAdd={onAdd}
-            onBindRole={onBindRole}
-          />
-        ) : (
-          <div class="rounded-md border border-accent-yellow/25 bg-accent-yellow/[0.08] px-3 py-2.5 text-[12.5px] text-accent-yellow">
-            Configure Google sign-in above before adding users.
-          </div>
+        {!canAddUsers && (
+          <p class="text-xs text-ink-300">
+            Use a local username. Google invitations require Google sign-in.
+          </p>
         )}
+        <AddUserForm
+          customRoles={customRoles}
+          onAdd={onAdd}
+          onBindRole={onBindRole}
+        />
         <UserList
           users={users ?? []}
           loading={loading && users == null}
@@ -125,10 +124,12 @@ function AddUserForm({
   onBindRole,
 }: {
   customRoles: RbacRole[];
-  onAdd: (email: string, role: UserRole) => Promise<void>;
+  onAdd: (email: string, role: UserRole, password?: string) => Promise<void>;
   onBindRole: (email: string, roleId: string) => Promise<void>;
 }) {
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const local = !!email.trim() && !email.includes("@");
   const [choice, setChoice] = useState<RoleChoice>({
     kind: "base",
     role: DEFAULT_USER_ROLE,
@@ -139,21 +140,37 @@ function AddUserForm({
   const submit = async (e: Event) => {
     e.preventDefault();
     const em = email.trim().toLowerCase();
+    if (
+      local &&
+      (!/^[a-z0-9][a-z0-9._-]{2,31}$/.test(em) ||
+        Array.from(password).length < 12)
+    ) {
+      setErr(
+        "Use a 3–32 character username and a password of at least 12 characters.",
+      );
+      return;
+    }
     if (!em) {
       setErr("Email is required.");
       return;
     }
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) {
+    if (!local && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) {
       setErr("That doesn't look like an email.");
       return;
     }
     setErr(null);
     setSubmitting(true);
     try {
-      await onAdd(em, choice.kind === "base" ? choice.role : DEFAULT_USER_ROLE);
+      await onAdd(
+        em,
+        choice.kind === "base" ? choice.role : DEFAULT_USER_ROLE,
+        local ? password : undefined,
+      );
+      setPassword("");
       setEmail("");
       setChoice({ kind: "base", role: DEFAULT_USER_ROLE });
-      if (choice.kind === "custom") await onBindRole(em, choice.roleId);
+      if (choice.kind === "custom")
+        await onBindRole(local ? em + "@local.invalid" : em, choice.roleId);
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -168,10 +185,10 @@ function AddUserForm({
     >
       <div class="grid gap-2 sm:grid-cols-[2fr_auto_auto] items-center">
         <input
-          type="email"
+          type="text"
           value={email}
           onInput={(e) => setEmail((e.target as HTMLInputElement).value)}
-          placeholder="someone@example.com"
+          placeholder="Username or Google email"
           spellcheck={false}
           autoComplete="off"
           class="h-9 px-2.5 rounded border border-line bg-inset text-[13px] text-ink-50 placeholder-ink-400 focus:outline-none focus:border-accent-blue/50"
@@ -191,6 +208,18 @@ function AddUserForm({
           {submitting ? "Adding…" : "Add"}
         </button>
       </div>
+      {local && (
+        <input
+          required
+          type="password"
+          autoComplete="new-password"
+          value={password}
+          onInput={(e) => setPassword(e.currentTarget.value)}
+          placeholder="Password (12+ characters)"
+          aria-label="Local password"
+          class="w-full h-9 px-2.5 rounded border border-line bg-inset text-sm"
+        />
+      )}
       {err && <div class="text-[11.5px] text-accent-red">{err}</div>}
     </form>
   );

@@ -52,7 +52,7 @@ export function LoginScreen({
         ? "Create a local password so Google is no longer required for administrator access."
         : !localAdminConfigured
           ? "The existing administrator must sign in with Google once, then create a local password."
-          : "Administrators use their local password. Invited users sign in with Google.";
+          : "Enter your username or administrator email. Google invitations use Google sign-in.";
 
   if (challenge.pending) {
     return (
@@ -89,9 +89,11 @@ export function LoginScreen({
         {!awaitingSetupToken && (setup || localAdminConfigured) && (
           <form onSubmit={submit} class="space-y-3">
             <label class="block space-y-1.5">
-              <span class="text-xs text-ink-300">Admin email</span>
+              <span class="text-xs text-ink-300">
+                {setup ? "Admin email" : "Username or admin email"}
+              </span>
               <input
-                type="email"
+                type={setup ? "email" : "text"}
                 value={email}
                 readOnly={mode === "legacy-setup"}
                 onInput={(event) =>
@@ -137,7 +139,7 @@ export function LoginScreen({
               class="btn btn-primary btn-lg btn-block disabled:opacity-50 inline-flex items-center justify-center gap-2"
             >
               {submitting && <Loader class="w-4 h-4 animate-spin" />}
-              {setup ? "Create admin account" : "Sign in as administrator"}
+              {setup ? "Create admin account" : "Sign in"}
             </button>
           </form>
         )}

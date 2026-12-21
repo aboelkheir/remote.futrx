@@ -21,8 +21,9 @@ type Handler struct {
 
 // inviteRequest is the POST /api/admin/users request body.
 type inviteRequest struct {
-	Email string `json:"email"`
-	Role  string `json:"role"`
+	Password string `json:"password"`
+	Email    string `json:"email"`
+	Role     string `json:"role"`
 }
 
 // roleRequest is the PUT /api/admin/users/{email}/role request body.
@@ -65,7 +66,7 @@ func (h *Handler) handleCollection(w http.ResponseWriter, r *http.Request) {
 		coretransport.SendJSON(w, http.StatusOK, list)
 
 	case http.MethodPost:
-		if err := h.service.AuthorizeInvite(caller); err != nil {
+		if err := h.service.AuthorizeAdmin(caller); err != nil {
 			sendError(w, err)
 			return
 		}
@@ -79,7 +80,13 @@ func (h *Handler) handleCollection(w http.ResponseWriter, r *http.Request) {
 			coretransport.SendErr(w, http.StatusBadRequest, "role must be 'admin' or empty")
 			return
 		}
-		u, err := h.service.Invite(r.Context(), caller, body.Email, role)
+		var u user.User
+		var err error
+		if body.Password != "" {
+			u, err = h.service.InviteLocal(r.Context(), caller, body.Email, body.Password, role)
+		} else {
+			u, err = h.service.Invite(r.Context(), caller, body.Email, role)
+		}
 		if err != nil {
 			sendError(w, err)
 			return
@@ -160,7 +167,7 @@ func sendError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, user.ErrAdminRequired):
 		coretransport.SendErr(w, http.StatusForbidden, err.Error())
-	case errors.Is(err, user.ErrInvalidEmail), errors.Is(err, user.ErrInvalidRole):
+	case errors.Is(err, user.ErrInvalidLocal), errors.Is(err, user.ErrInvalidEmail), errors.Is(err, user.ErrInvalidRole):
 		coretransport.SendErr(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, user.ErrNotFound):
 		coretransport.SendErr(w, http.StatusNotFound, err.Error())

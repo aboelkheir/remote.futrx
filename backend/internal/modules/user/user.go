@@ -5,10 +5,11 @@ import "strings"
 // User is one registered email. AddedAt is unix millis; AddedBy is the
 // email of the admin who added them (empty for the bootstrap admin).
 type User struct {
-	Email   string `json:"email"`
-	Role    Role   `json:"role"`
-	AddedAt int64  `json:"addedAt"`
-	AddedBy string `json:"addedBy,omitempty"`
+	PasswordHash string `json:"-"`
+	Email        string `json:"email"`
+	Role         Role   `json:"role"`
+	AddedAt      int64  `json:"addedAt"`
+	AddedBy      string `json:"addedBy,omitempty"`
 }
 
 // Role is a user's base role: user.RoleAdmin, or empty for a user whose

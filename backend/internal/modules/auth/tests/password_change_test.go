@@ -376,3 +376,45 @@ func passwordTestService(t *testing.T, store service.Store, factors service.TwoF
 	}
 	return svc
 }
+
+type memberLogins struct {
+	*authTestUsers
+	hash string
+}
+
+func (m memberLogins) MemberPassword(_ context.Context, email string) string {
+	if email == "demo@local.invalid" {
+		return m.hash
+	}
+	return ""
+}
+
+func TestLocalMemberPasswordLogin(t *testing.T) {
+	f := newPasswordChangeFixture(t)
+	hash, err := service.HashPassword(changeTestNew)
+	if err != nil {
+		t.Fatal(err)
+	}
+	users := memberLogins{newAuthTestUsers(), hash}
+	users.roles["demo@local.invalid"] = false
+	svc, err := service.New(t.Context(), f.credential, users, func(string, string, string) service.OAuthProvider { return authTestOAuth{} }, "https://remote.example.com", []byte(authTestSessionKey), f.factor, f.registry, authTestOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"demo@local.invalid", "other", "admin@example.com"} {
+		if _, err := svc.LoginLocal(t.Context(), bad, changeTestNew); !errors.Is(err, auth.ErrInvalidCredentials) {
+			t.Fatalf("unexpected login for %q", bad)
+		}
+	}
+	if _, err := svc.LoginLocal(t.Context(), "demo", changeTestCurrent); !errors.Is(err, auth.ErrInvalidCredentials) {
+		t.Fatal("accepted wrong password")
+	}
+	result, err := svc.CompletePasswordLogin(t.Context(), "Demo", changeTestNew, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := svc.CurrentSession(t.Context(), result.CookieValue)
+	if err != nil || session.Email != "demo@local.invalid" || session.Sub == "local-admin" {
+		t.Fatal("invalid member session", err)
+	}
+}

@@ -1,6 +1,7 @@
 package image
 
 import (
+	_ "embed"
 	"errors"
 	"fmt"
 	"slices"
@@ -8,6 +9,9 @@ import (
 
 	harnessprovisioning "github.com/futrx-com/remote.futrx.com/internal/modules/harness/service/provisioning"
 )
+
+//go:embed odoo-preview.cjs
+var previewBridge string
 
 // cliInstallPlan is what the install script installs and checks for the
 // configured profiles, deduplicated and in profile order.
@@ -136,6 +140,7 @@ func renderInstallScript(plan cliInstallPlan) string {
 	var script strings.Builder
 	script.WriteString(strings.ReplaceAll(
 		baseImageInstallPreamble, "__NODE_MAJOR__", harnessprovisioning.MustPin("NODE_MAJOR")))
+	script.WriteString("\ncat > /usr/local/bin/odoo-preview <<'ODOO_PREVIEW'\n" + previewBridge + "\nODOO_PREVIEW\nchmod 0755 /usr/local/bin/odoo-preview\n")
 	if len(plan.npmPackages) > 0 {
 		script.WriteString("\n\n# Agent CLIs.\nnpm install -g ")
 		writeShellWords(&script, plan.npmPackages)

@@ -45,6 +45,11 @@ type Store interface {
 	SessionKey(context.Context) ([]byte, error)
 }
 
+// MemberPasswords exposes local credentials only to the login verifier.
+type MemberPasswords interface {
+	MemberPassword(context.Context, string) string
+}
+
 // UserDirectory is the interface auth needs into the users store. It's
 // satisfied by *user.Service; declared here as a small port so auth doesn't
 // import user (avoids an import cycle if user ever needs auth).
@@ -439,7 +444,7 @@ func (s *Service) SecuritySummary(ctx context.Context, email string) (SecuritySu
 // credential check.
 func (s *Service) ReissueTrackedSession(ctx context.Context, user User, ip, userAgent string) (string, error) {
 	var method auth.SignInMethod = auth.SignInMethodGoogle
-	if user.Sub == "local-admin" {
+	if user.Sub == "local-admin" || strings.HasPrefix(user.Sub, "local-member:") {
 		method = auth.SignInMethodPassword
 	}
 	return s.IssueSession(ctx, user, method, ip, userAgent)
@@ -573,9 +578,23 @@ func (s *Service) ClaimLocalAdmin(ctx context.Context, req ClaimRequest) (User, 
 	return user, err
 }
 
-// LoginLocal checks the local administrator's email and password. Only
+// LoginLocal checks an administrator email or a local username. Only
 // failures are audited here; a success is recorded when IssueSession runs.
 func (s *Service) LoginLocal(ctx context.Context, email, password string) (User, error) {
+	if directory, ok := s.users.(MemberPasswords); ok && s.local.configured() && !strings.Contains(email, "@") {
+		identity := NormalizeEmail(email) + "@local.invalid"
+		hash := directory.MemberPassword(ctx, identity)
+		known := hash != "" && !s.IsLocalAdmin(identity)
+		if !known {
+			hash = s.local.dummyHash
+		}
+		valid, err := VerifyPassword(hash, password)
+		if known && valid && err == nil {
+			return User{Email: identity, Sub: "local-member:" + identity, Name: NormalizeEmail(email)}, nil
+		}
+		s.recordLogin(ctx, "local", identity, User{}, auth.ErrInvalidCredentials)
+		return User{}, auth.ErrInvalidCredentials
+	}
 	user, err := s.local.login(email, password)
 	if err != nil {
 		s.recordLogin(ctx, "local", email, user, err)

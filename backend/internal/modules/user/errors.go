@@ -3,6 +3,8 @@ package user
 import "errors"
 
 var (
+	// ErrInvalidLocal means the supplied username or password is invalid.
+	ErrInvalidLocal = errors.New("use a username of 3–32 letters, digits, dots, dashes or underscores and a password of at least 12 characters (maximum 1024 bytes)")
 	// ErrInvalidEmail means an address is not shaped like an email.
 	ErrInvalidEmail = errors.New("invalid email")
 	// ErrInvalidRole means a role is neither admin nor empty.

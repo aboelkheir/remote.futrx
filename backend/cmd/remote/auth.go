@@ -39,6 +39,15 @@ func sessionToken(r *http.Request) string {
 	return authtransport.SessionToken(r)
 }
 
+// MemberPassword returns a password verifier for an existing local registration.
+func (a userDirectoryAdapter) MemberPassword(ctx context.Context, email string) string {
+	u, err := a.users.Get(ctx, email)
+	if err != nil || u == nil {
+		return ""
+	}
+	return u.PasswordHash
+}
+
 // IsAdmin reports whether email belongs to an administrator.
 func (a userDirectoryAdapter) IsAdmin(ctx context.Context, email string) (bool, error) {
 	return a.users.IsAdmin(ctx, email)
