@@ -13,6 +13,9 @@ import (
 //go:embed odoo-preview.cjs
 var previewBridge string
 
+//go:embed odoo-review.sh
+var reviewTool string
+
 // cliInstallPlan is what the install script installs and checks for the
 // configured profiles, deduplicated and in profile order.
 type cliInstallPlan struct {
@@ -141,6 +144,7 @@ func renderInstallScript(plan cliInstallPlan) string {
 	script.WriteString(strings.ReplaceAll(
 		baseImageInstallPreamble, "__NODE_MAJOR__", harnessprovisioning.MustPin("NODE_MAJOR")))
 	script.WriteString("\ncat > /usr/local/bin/odoo-preview <<'ODOO_PREVIEW'\n" + previewBridge + "\nODOO_PREVIEW\nchmod 0755 /usr/local/bin/odoo-preview\n")
+	script.WriteString("\ncat > /usr/local/bin/odoo-review <<'ODOO_REVIEW'\n" + reviewTool + "\nODOO_REVIEW\nchmod 0755 /usr/local/bin/odoo-review\n")
 	if len(plan.npmPackages) > 0 {
 		script.WriteString("\n\n# Agent CLIs.\nnpm install -g ")
 		writeShellWords(&script, plan.npmPackages)

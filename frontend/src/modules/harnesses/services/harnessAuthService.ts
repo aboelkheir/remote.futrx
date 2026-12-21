@@ -3,6 +3,7 @@ import { harnessAuthApi } from "@/modules/harnesses/transport/http/harnessAuthAp
 // The backend operations hooks may use. Hooks call this service, never the
 // transport directly; business rules for these calls belong here.
 export const harnessAuthService = {
+  personal: harnessAuthApi.personal,
   activateAccount: harnessAuthApi.activateAccount.bind(harnessAuthApi),
   cancelCodeLogin: harnessAuthApi.cancelCodeLogin.bind(harnessAuthApi),
   deleteAPIKey: harnessAuthApi.deleteAPIKey.bind(harnessAuthApi),

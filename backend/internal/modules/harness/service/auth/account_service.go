@@ -3,9 +3,11 @@ package auth
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	coreaccess "github.com/futrx-com/remote.futrx.com/internal/core/access"
 	"github.com/futrx-com/remote.futrx.com/internal/core/audit"
 	"log"
 	"os"
@@ -309,8 +311,25 @@ func (s *AccountService) importStatusLocked() APIKeyStatus {
 // importAccount saves a single validated credential. Reconnecting an account
 // must preserve its identity, including when the account already has an owner.
 func (s *AccountService) importAccount(ctx context.Context, label, id, value string) (resultErr error) {
+	return s.saveImported(ctx, label, id, value, false)
+}
+
+// saveImported keeps provider validation and duplicate checks common to
+// managed and personal imports. Only the owner index can publish a new grant.
+func (s *AccountService) saveImported(ctx context.Context, label, id, value string, personal bool) (resultErr error) {
 	defer func() { s.recordAccount(ctx, "harness.account.import", id, resultErr) }()
-	if err := RequireAccountManagement(ctx, s.authorizer); err != nil {
+	if personal {
+		actor, ok := coreaccess.ActorFromContext(ctx)
+		if !ok || actor.IsSystem() || actor.Email == "" || id != "" {
+			return coreaccess.ErrDenied
+		}
+		if _, ok := s.store.(*Ownership); !ok {
+			return coreaccess.ErrDenied
+		}
+		vendor, _, _ := strings.Cut(value, ":")
+		digest := sha256.Sum256([]byte(actor.Email))
+		label = fmt.Sprintf("Personal %s · %x", vendor, digest[:8])
+	} else if err := RequireAccountManagement(ctx, s.authorizer); err != nil {
 		return err
 	}
 	raw, err := s.config.Import(strings.TrimSpace(value))
@@ -363,7 +382,12 @@ func (s *AccountService) importAccount(ctx context.Context, label, id, value str
 			return err
 		}
 		next.Accounts = append(next.Accounts, newAccountRecord(id, label, validated))
-		next.ActiveAccountID = id
+		if personal {
+			ctx = context.WithValue(ctx, personalImport{}, id)
+		}
+		if !personal || next.ActiveAccountID == "" {
+			next.ActiveAccountID = id
+		}
 	} else {
 		next.Replace(newAccountRecord(id, label, validated))
 	}

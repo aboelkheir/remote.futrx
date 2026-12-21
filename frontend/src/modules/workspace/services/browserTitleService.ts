@@ -1,7 +1,7 @@
 import type { ChatMeta } from "@/modules/chat/models/chat.ts";
 import type { WorkspaceView } from "@/core/models/routes.ts";
 
-const BASE_TITLE = "remote.futrx";
+const BASE_TITLE = "Odoo Remote";
 
 export function browserTitleForWorkspace(
   chats: ChatMeta[],

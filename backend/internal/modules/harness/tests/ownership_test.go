@@ -498,3 +498,36 @@ func TestOwnershipHostLoginRequiresAssignment(t *testing.T) {
 		t.Fatal("host login assigned automatically", err)
 	}
 }
+
+func TestPersonalOpenCodeKeyIsAssignedOnlyToCaller(t *testing.T) {
+	users := assignmentUsers{"iris@example.test": 1, "bob@example.test": 2}
+	owners, err := auth.OpenOwnership(t.TempDir(), users, users, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := authNewAccountFakes(auth.AccountSet{}, authTestCredential("a", "token"))
+	cfg := f.config()
+	cfg.Provider = service.ProviderOpenCode
+	cfg.Login = nil
+	cfg.Import = func(value string) (json.RawMessage, error) { return authTestCredential("personal", value), nil }
+	svc, err := auth.NewAccountVault(owners, owners).Open(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := auth.NewImportBinding(service.ProviderOpenCode, svc)
+	bob := coreaccess.ContextWithActor(t.Context(), coreaccess.UserActor("bob@example.test"))
+	iris := coreaccess.ContextWithActor(t.Context(), coreaccess.UserActor("iris@example.test"))
+	if err := b.SavePersonalKey(bob, "nvidia-team", "unauthorized-test-key"); err == nil {
+		t.Fatal("team access allowed")
+	}
+	if err := b.SavePersonalKey(bob, "nvidia", "personal-test-key"); err != nil {
+		t.Fatal(err)
+	}
+	state, err := owners.Assignments(iris)
+	if err != nil || len(state.Accounts) != 1 || state.Accounts[0].Owner != "bob@example.test" {
+		t.Fatal(state, err)
+	}
+	if err := auth.RequireAccountUse(iris, owners, service.ProviderOpenCode, state.Accounts[0].AccountID); err == nil {
+		t.Fatal("admin inherited personal login")
+	}
+}

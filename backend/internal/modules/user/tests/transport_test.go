@@ -57,7 +57,7 @@ func TestUsersRoutes(t *testing.T) {
 		{"member bad path", mux, &member, http.MethodGet, user.UserRoute, "", http.StatusForbidden, "admin only"},
 		{"list", mux, &admin, http.MethodGet, user.UsersRoute, "", http.StatusOK, `{"email":"member@example.com","role":"","addedAt":2}`},
 		{"collection method", mux, &admin, http.MethodPut, user.UsersRoute, "", http.StatusMethodNotAllowed, "method not allowed"},
-		{"invite without Google", mux, &admin, http.MethodPost, user.UsersRoute, `{"email":"new@example.com"}`, http.StatusConflict, "configure Google sign-in before adding users"},
+		{"invite without Google", mux, &admin, http.MethodPost, user.UsersRoute, "{", http.StatusConflict, "configure Google sign-in before adding users"},
 		{"invite bad json", enabled, &admin, http.MethodPost, user.UsersRoute, "{", http.StatusBadRequest, "invalid json"},
 		{"invite bad role", enabled, &admin, http.MethodPost, user.UsersRoute, `{"email":"new@example.com","role":"root"}`, http.StatusBadRequest, "role must be 'admin' or empty"},
 		{"invite bad email", enabled, &admin, http.MethodPost, user.UsersRoute, `{"email":"nope"}`, http.StatusBadRequest, "invalid email"},
@@ -114,7 +114,7 @@ func TestLocalMemberPersistence(t *testing.T) {
 		who    *coreaccess.Caller
 		status int
 	}{{&member, 403}, {&admin, 201}, {&admin, 409}} {
-		resp := serve(mux, tc.who, http.MethodPost, user.UsersRoute, body)
+		resp := serve(mux, tc.who, http.MethodPost, user.UsersRoute+"?login=local", body)
 		if resp.Code != tc.status || strings.Contains(resp.Body.String(), "private-hash") || strings.Contains(resp.Body.String(), "example-password") {
 			t.Fatalf("unexpected response %d", resp.Code)
 		}

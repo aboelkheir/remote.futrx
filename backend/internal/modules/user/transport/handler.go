@@ -70,6 +70,13 @@ func (h *Handler) handleCollection(w http.ResponseWriter, r *http.Request) {
 			sendError(w, err)
 			return
 		}
+		local := r.URL.Query().Get("login") == "local"
+		if !local {
+			if err := h.service.AuthorizeInvite(caller); err != nil {
+				sendError(w, err)
+				return
+			}
+		}
 		var body inviteRequest
 		if err := coretransport.DecodeJSON(r, user.MaxRequestBytes, &body); err != nil {
 			coretransport.SendErr(w, http.StatusBadRequest, "invalid json")
@@ -82,7 +89,7 @@ func (h *Handler) handleCollection(w http.ResponseWriter, r *http.Request) {
 		}
 		var u user.User
 		var err error
-		if body.Password != "" {
+		if local {
 			u, err = h.service.InviteLocal(r.Context(), caller, body.Email, body.Password, role)
 		} else {
 			u, err = h.service.Invite(r.Context(), caller, body.Email, role)

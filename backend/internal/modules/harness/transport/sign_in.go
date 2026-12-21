@@ -86,6 +86,26 @@ func (s *signInRoutes) registerRoutes(mux *http.ServeMux) {
 			s.handleStatus(binding, w, r)
 		})
 
+		if binding.ID() == "opencode" && binding.AccountsAvailable() {
+			mux.HandleFunc("POST "+prefix+"/personal", func(w http.ResponseWriter, r *http.Request) {
+				if _, ok := coretransport.RequireCaller(w, r); !ok {
+					return
+				}
+				var body struct {
+					Provider string `json:"provider"`
+					Key      string `json:"key"`
+				}
+				if coretransport.DecodeJSON(r, 8192, &body) != nil {
+					coretransport.SendErr(w, 400, "invalid input")
+					return
+				}
+				if err := binding.SavePersonalKey(r.Context(), body.Provider, body.Key); err != nil {
+					coretransport.SendErr(w, 400, "Cannot add this key. Check your access and existing accounts.")
+					return
+				}
+				s.sendSnapshot(w, r, binding)
+			})
+		}
 		switch binding.Flow() {
 		case auth.FlowCode:
 			mux.HandleFunc(prefix+"/login/start", func(w http.ResponseWriter, r *http.Request) {

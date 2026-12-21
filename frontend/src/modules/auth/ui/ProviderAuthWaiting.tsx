@@ -1,6 +1,9 @@
+import { PersonalKey } from "@/modules/harnesses/ui/PersonalKey.tsx";
+import { useAuthContext } from "@/modules/auth/hooks/useAuthContext.ts";
 import { Key, Loader } from "@/core/ui/icons.tsx";
 
 export function ProviderAuthWaiting({ adminEmail }: { adminEmail?: string }) {
+  const { agentAuth } = useAuthContext();
   return (
     <div class="app-shell grid place-items-center bg-app text-ink-100 p-5">
       <div class="w-full max-w-md space-y-6 text-center">
@@ -25,6 +28,7 @@ export function ProviderAuthWaiting({ adminEmail }: { adminEmail?: string }) {
             </div>
           </div>
         </div>
+        <PersonalKey onSaved={agentAuth.assignmentsSaved} />
         <div class="flex items-center justify-center gap-2 text-ink-300 text-sm">
           <Loader class="w-4 h-4 animate-spin" /> Waiting for access…
         </div>

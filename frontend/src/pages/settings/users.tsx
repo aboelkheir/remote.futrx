@@ -1,3 +1,4 @@
+import { VoiceTranscriptionSettings } from "@/modules/users/ui/VoiceTranscriptionSettings.tsx";
 import { NvidiaPool } from "@/modules/users/ui/NvidiaPool.tsx";
 import { PLATFORM_SCOPE } from "@/modules/users/constants/user-roles.ts";
 import { useAuthContext } from "@/modules/auth/hooks/useAuthContext.ts";
@@ -15,6 +16,7 @@ export function UsersSettingsPage() {
   return (
     <div class="space-y-4">
       {auth.isAdmin && <GoogleOAuthSettings />}
+      {auth.isAdmin && <VoiceTranscriptionSettings />}
       {auth.isAdmin && <NvidiaPool />}
       <UsersPanel
         currentEmail={auth.email}

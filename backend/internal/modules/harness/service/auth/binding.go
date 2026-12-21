@@ -395,6 +395,22 @@ func (b Binding) SetAPIKey(ctx context.Context, key string) error {
 	return b.setAPIKey(ctx, key)
 }
 
+// SavePersonalKey accepts only direct OpenCode keys. A member can never
+// select a stored account, a team grant, a custom endpoint or another owner.
+func (b Binding) SavePersonalKey(ctx context.Context, provider, key string) error {
+	s, ok := b.accounts.(*AccountService)
+	if !ok || s == nil || b.id != service.ProviderOpenCode || s.config.Provider != service.ProviderOpenCode || s.config.Import == nil {
+		return ErrUnsupportedFlow
+	}
+	if provider != "openai" && provider != "anthropic" && provider != "nvidia" {
+		return ErrInvalidImport
+	}
+	if len(key) < 16 || len(key) > 4096 || strings.ContainsAny(key, " \t\r\n:") {
+		return ErrInvalidImport
+	}
+	return s.saveImported(ctx, "", "", provider+":"+key, true)
+}
+
 // SetAPIKeyAccount saves key as a new API key account named label, or as saved
 // account accountID's key. When the binding has no API key accounts, or label
 // and accountID are both blank, it falls back to SetAPIKey.

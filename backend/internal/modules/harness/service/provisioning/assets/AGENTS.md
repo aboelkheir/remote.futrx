@@ -37,6 +37,18 @@ Use Start or Restart to apply a change or retry a failed setup.
   the launching shell or PTY. Transient services stop with the container and
   must be started again after boot.
 
+## Team review
+
+For a change to a shared Git repository, use a dedicated worktree. From a
+clone under /workspace, run odoo-review start TASK BASE with a new unique
+lowercase task slug and the actual default branch. Work in the returned
+directory. Reuse the same worktree when continuing the task. Keep a clone
+inside a subdirectory so its sibling worktrees persist under /workspace.
+Review the diff and stage only intended files. Never stage keys or secrets.
+When the user submits the task for review, run odoo-review submit "summary"
+there. Report the branch to the reviewer. Leave merging and deployment to the
+administrator. If fetching or pushing fails, preserve the work and report it.
+
 ## Task references
 
 Read only the references that match the task.

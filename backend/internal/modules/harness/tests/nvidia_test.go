@@ -12,9 +12,9 @@ import (
 	"testing"
 )
 
-type nvidiaTransport func(*http.Request) (*http.Response, error)
+type odooTestTransport func(*http.Request) (*http.Response, error)
 
-func (f nvidiaTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+func (f odooTestTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestNvidiaPool(t *testing.T) {
 	ctx := coreaccess.ContextWithActor(t.Context(), coreaccess.UserActor("iris@example.test"))
@@ -54,7 +54,7 @@ func TestNvidiaPool(t *testing.T) {
 	mux := http.NewServeMux()
 	calls := 0
 	status := 503
-	routes := transport.NvidiaRoutes{Pool: pool, Transport: nvidiaTransport(func(r *http.Request) (*http.Response, error) {
+	routes := transport.NvidiaRoutes{Pool: pool, Transport: odooTestTransport(func(r *http.Request) (*http.Response, error) {
 		calls++
 		if r.Header.Get("X-Remote-Grant") != "" || r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "Bearer test-key-123456789-"+rows[calls-1].Label {
 			t.Fatal("unexpected outbound headers")

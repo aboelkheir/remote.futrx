@@ -262,6 +262,19 @@ export const ArrowUp = (props: P) => (
   </svg>
 );
 
+export const Microphone = (p: P) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.6"
+    aria-hidden="true"
+    {...p}
+  >
+    <rect x="9" y="2" width="6" height="12" rx="3" />
+    <path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8" />
+  </svg>
+);
 export const Square = (props: P) => (
   <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" {...props}>
     <g

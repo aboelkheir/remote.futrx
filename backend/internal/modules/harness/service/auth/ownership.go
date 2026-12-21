@@ -62,6 +62,9 @@ type accountUse struct {
 	cancel context.CancelFunc
 }
 
+// personalImport identifies a new credential supplied by its owner.
+type personalImport struct{}
+
 // turnGrant identifies a cancellable run in the request context.
 type turnGrant struct{}
 
@@ -159,6 +162,28 @@ func (o *Ownership) index(ctx context.Context, p service.ProviderID, set Account
 				delete(next.Entries, key)
 			}
 		}
+	}
+	if id, ok := ctx.Value(personalImport{}).(string); ok {
+		actor, found := coreaccess.ActorFromContext(ctx)
+		if !found || actor.IsSystem() || actor.Email == "" || p != service.ProviderOpenCode {
+			return coreaccess.ErrDenied
+		}
+		key := coreaccess.ProviderAccountScope(string(p), id).ID
+		if _, exists := o.options[key]; exists || options[key].AccountID != id || options[key].Duplicate {
+			return ErrAssignmentConflict
+		}
+		if err := RequireAccountUse(ctx, o.policy, p, id); err != nil {
+			return err
+		}
+		added, registered, err := o.directory.Registration(ctx, actor.Email)
+		if err != nil || !registered {
+			return coreaccess.ErrDenied
+		}
+		scope, err := newAccountID()
+		if err != nil {
+			return err
+		}
+		next.Entries[key] = harness.AccountOwner{Email: actor.Email, AddedAt: added, Scope: scope}
 	}
 	if !maps.Equal(options, o.options) || !maps.Equal(next.Entries, o.owners.Entries) {
 		next.Revision++

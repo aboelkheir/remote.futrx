@@ -9,6 +9,8 @@ import type {
 import { API_ROUTES } from "@/core/constants/routes.ts";
 
 export const userApi = {
+  voice: (method: "GET" | "PUT" | "DELETE", body?: { apiKey: string }) =>
+    requestJson<{ configured: boolean }>(method, API_ROUTES.voiceApiKey, body),
   nvidia: (edit: NvidiaEdit) =>
     requestJson<NvidiaKey[]>("POST", API_ROUTES.users.nvidia, edit),
   assignments: () =>
@@ -21,7 +23,11 @@ export const userApi = {
     }),
   list: () => requestJson<User[]>("GET", API_ROUTES.users.collection),
   add: (input: { email: string; role: UserRole; password?: string }) =>
-    requestJson<User>("POST", API_ROUTES.users.collection, input),
+    requestJson<User>(
+      "POST",
+      API_ROUTES.users.collection + (input.password ? "?login=local" : ""),
+      input,
+    ),
   remove: (email: string) =>
     requestJson<{ ok: boolean }>("DELETE", API_ROUTES.users.item(email)),
   setRole: (email: string, role: UserRole) =>

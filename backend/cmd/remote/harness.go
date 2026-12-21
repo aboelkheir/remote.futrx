@@ -41,7 +41,7 @@ func newHarnessRoutes(
 	})
 	var routes routeRegistrar = handler
 	if deps.Services.Nvidia != nil && deps.Services.Auth != nil {
-		routes = routeRegistrars{handler, harnesstransport.NvidiaRoutes{Pool: deps.Services.Nvidia}}
+		routes = routeRegistrars{handler, harnesstransport.VoiceRoutes{Store: deps.Services.VoiceStore}, harnesstransport.NvidiaRoutes{Pool: deps.Services.Nvidia}}
 	}
 	return routes, harnesstransport.NewSocket(bindings, deps.Services.AccountAccess)
 }

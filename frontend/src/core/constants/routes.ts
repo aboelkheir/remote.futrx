@@ -32,6 +32,9 @@ function backendSuffix(path: string): string {
 }
 
 export const API_ROUTES = {
+  personalKey: "/api/opencode/personal",
+  voiceApiKey: "/api/admin/voice/api-key",
+  voiceTranscribe: "/api/voice/transcription",
   authSession: "/auth/me",
   googleOAuth: "/api/admin/auth/google",
   audit: {

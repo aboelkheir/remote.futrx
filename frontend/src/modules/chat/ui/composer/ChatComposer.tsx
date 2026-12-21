@@ -20,6 +20,7 @@ import { COMPOSER_NARROW_WIDTH } from "@/core/constants/viewport.ts";
 import { ChevronDown } from "@/core/ui/icons.tsx";
 import { ProviderIcon } from "@/core/ui/ProviderIcon.tsx";
 import { AttachmentTray } from "@/modules/chat/ui/composer/AttachmentTray.tsx";
+import { VoiceButton } from "@/modules/chat/ui/composer/VoiceButton.tsx";
 import { AttachButton } from "@/modules/chat/ui/composer/AttachButton.tsx";
 import {
   CommandPalette,
@@ -308,6 +309,11 @@ export function ChatComposer({
                 />
               </button>
 
+              <VoiceButton
+                disconnected={disconnected}
+                text={text}
+                onTextChange={onTextChange}
+              />
               <AttachButton
                 fileInputRef={fileInputRef}
                 uploading={uploading}

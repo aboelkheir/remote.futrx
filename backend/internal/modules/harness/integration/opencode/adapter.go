@@ -82,18 +82,20 @@ func (a Adapter) Launch(run adapter.Run, at adapter.LaunchContext) (adapter.Laun
 	config := `{"enabled_providers":["` + run.ModelProvider + `"]}`
 	if run.ModelProvider == "nvidia" || run.ModelProvider == "nvidia-team" {
 		settings := map[string]any{"baseURL": "https://integrate.api.nvidia.com/v1"}
+		provider := map[string]any{
+			"package": "@opencode/ai/providers/openai-compatible", "settings": settings,
+			"models": map[string]any{"kimi-k3.1-pro": map[string]string{"modelID": "moonshotai/kimi-k3.1-pro"}},
+		}
 		if run.ModelProvider == "nvidia-team" {
 			if at.NvidiaGrant == "" || !strings.HasPrefix(a.baseURL, "https://") {
 				return adapter.LaunchSpec{}, adapter.ErrNotSignedIn
 			}
 			settings["baseURL"] = strings.TrimRight(a.baseURL, "/") + "/inference/nvidia/v1"
-			settings["headers"] = map[string]string{"X-Remote-Grant": at.NvidiaGrant}
+			provider["headers"] = map[string]string{"X-Remote-Grant": at.NvidiaGrant}
 		}
 		raw, err := json.Marshal(map[string]any{
 			"enabled_providers": []string{run.ModelProvider}, "model": run.ModelProvider + "/kimi-k3.1-pro",
-			"providers": map[string]any{run.ModelProvider: map[string]any{
-				"package": "@opencode/ai/providers/openai-compatible", "settings": settings,
-				"models": map[string]any{"kimi-k3.1-pro": map[string]string{"modelID": "moonshotai/kimi-k3.1-pro"}}}},
+			"providers": map[string]any{run.ModelProvider: provider},
 		})
 		if err != nil {
 			return adapter.LaunchSpec{}, err
