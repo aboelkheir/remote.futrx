@@ -262,3 +262,32 @@ func TestOpenCodeSyncsAssignedLoginBeforeACP(t *testing.T) {
 		t.Fatalf("unexpected credential: %s", got)
 	}
 }
+
+func TestOpenCodeNvidiaLaunch(t *testing.T) {
+	a := opencode.Adapter{}
+	caps, err := a.Capabilities(t.Context(), adapter.Login{ModelProvider: "nvidia"})
+	if err != nil || len(caps.Models) != 1 || caps.Models[0].ID != "nvidia/kimi-k3.1-pro" {
+		t.Fatal("unexpected catalog", caps, err)
+	}
+	spec, err := a.Launch(adapter.Run{ModelProvider: "nvidia"}, adapter.LaunchContext{Home: "/tmp/isolated"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config struct {
+		Model     string
+		Providers map[string]struct {
+			Settings struct{ BaseURL string }
+			Models   map[string]struct{ ModelID string }
+		}
+	}
+	if err := json.Unmarshal([]byte(strings.TrimPrefix(spec.Env[0], "OPENCODE_CONFIG_CONTENT=")), &config); err != nil {
+		t.Fatal(err)
+	}
+	provider := config.Providers["nvidia"]
+	if config.Model != caps.Models[0].ID || provider.Settings.BaseURL != "https://integrate.api.nvidia.com/v1" || provider.Models["kimi-k3.1-pro"].ModelID != "moonshotai/kimi-k3.1-pro" {
+		t.Fatal("invalid NVIDIA configuration")
+	}
+	if _, err = a.Launch(adapter.Run{ModelProvider: "nvidia-team"}, adapter.LaunchContext{}); !errors.Is(err, adapter.ErrNotSignedIn) {
+		t.Fatal("team run accepted without grant")
+	}
+}
