@@ -710,6 +710,11 @@ func (p *provider) prepare(ctx context.Context, t *turn) error {
 		}
 		t.run, assets = prepared.Run, prepared.Assets
 	}
+	if p.manifest.ID == service.ProviderOpenCode && t.run.ModelProvider == "nvidia-team" {
+		if owners, ok := p.access.authorizer.(*auth.Ownership); ok {
+			at.NvidiaGrant = owners.NvidiaGrant(ctx)
+		}
+	}
 	spec, err := p.harness.Launch(t.run, at)
 	if err != nil {
 		return err

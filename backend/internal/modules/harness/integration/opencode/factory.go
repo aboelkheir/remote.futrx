@@ -8,5 +8,5 @@ import (
 
 // NewFactory registers OpenCode through the shared CLI runner.
 func NewFactory(host service.HostEnvironment) (module.Factory, error) {
-	return runner.NewFactory(Adapter{}, host)
+	return runner.NewFactory(Adapter{baseURL: host.BaseURL}, host)
 }

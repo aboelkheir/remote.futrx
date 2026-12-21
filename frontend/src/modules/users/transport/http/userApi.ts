@@ -1,12 +1,16 @@
 import { requestJson } from "@/core/transport/http/apiRequest.ts";
 import type {
   User,
+  NvidiaKey,
+  NvidiaEdit,
   UserRole,
   HarnessAssignments,
 } from "@/modules/users/models/user.ts";
 import { API_ROUTES } from "@/core/constants/routes.ts";
 
 export const userApi = {
+  nvidia: (edit: NvidiaEdit) =>
+    requestJson<NvidiaKey[]>("POST", API_ROUTES.users.nvidia, edit),
   assignments: () =>
     requestJson<HarnessAssignments>("GET", API_ROUTES.users.accounts),
   assign: (email: string, revision: number, keys: string[]) =>

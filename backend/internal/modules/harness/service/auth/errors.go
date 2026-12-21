@@ -34,3 +34,6 @@ var (
 var ErrUnsupportedFlow = errors.New("operation is not supported by this agent auth flow")
 
 var ErrInvalidBinding = errors.New("invalid agent auth binding")
+
+// ErrNvidiaEdit indicates invalid key metadata or an unsupported action.
+var ErrNvidiaEdit = errors.New("invalid NVIDIA key or action")

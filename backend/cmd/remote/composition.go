@@ -135,6 +135,7 @@ type authOptions struct {
 // serverServices are every module's service, built once by newServices and shared
 // by the HTTP handler, the background jobs, and the commands.
 type serverServices struct {
+	Nvidia              *harnessauth.NvidiaPool
 	AccountAccess       *harnessaccountaccess.Service
 	SetupRepair         *runservice.Repairer
 	Chats               *chatservice.Service
@@ -475,6 +476,7 @@ func newServices(ctx context.Context, deps serviceDependencies) (serverServices,
 		Shares:              shareService,
 		Prompt:              promptService,
 		Harnesses:           harnessRuntime,
+		Nvidia:              harnessauth.NewNvidiaPool(harnessCredentials),
 		GlobalOptions:       globalOptions,
 		HarnessCapabilities: harnessCapabilities,
 		Runs:                runs,

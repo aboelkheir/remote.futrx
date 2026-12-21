@@ -217,6 +217,7 @@ export const API_ROUTES = {
     `/api/agent-capabilities${query ? `?${query}` : ""}`,
   uploads: "/api/uploads",
   users: {
+    nvidia: "/api/admin/nvidia",
     accounts: "/api/admin/harness-accounts",
     collection: "/api/admin/users",
     item: (email: string) => `/api/admin/users/${encodeURIComponent(email)}`,

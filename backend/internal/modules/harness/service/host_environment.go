@@ -4,6 +4,7 @@ package service
 // The wiring reads it once at startup; the module reads no environment
 // variables itself.
 type HostEnvironment struct {
+	BaseURL string
 	// Home is $HOME, the server user's home folder.
 	Home string
 	// ClaudeConfigDir is $CLAUDE_CONFIG_DIR, or empty when it is unset.

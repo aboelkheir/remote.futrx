@@ -46,7 +46,7 @@ func newHTTPHandler(deps httpDependencies) (http.Handler, error) {
 				"/ws/"+provider+"/auth-status",
 			)
 		}
-		providerAuthPrefixes = append(providerAuthPrefixes, "/api/agent-auth", "/ws/agent-auth/")
+		providerAuthPrefixes = append(providerAuthPrefixes, "/api/admin/nvidia", "/api/agent-auth", "/ws/agent-auth/")
 		middleware = newAuthMiddleware(deps.Services.Auth).
 			RequireLocalAdminSetup(deps.Services.Auth.LocalAdminConfigured).
 			RequireProviderLogin(

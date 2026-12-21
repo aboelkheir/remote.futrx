@@ -1,3 +1,4 @@
+import { NvidiaPool } from "@/modules/users/ui/NvidiaPool.tsx";
 import { PLATFORM_SCOPE } from "@/modules/users/constants/user-roles.ts";
 import { useAuthContext } from "@/modules/auth/hooks/useAuthContext.ts";
 import { usePermissionAdministration } from "@/modules/permissions/hooks/usePermissionAdministration.ts";
@@ -14,6 +15,7 @@ export function UsersSettingsPage() {
   return (
     <div class="space-y-4">
       {auth.isAdmin && <GoogleOAuthSettings />}
+      {auth.isAdmin && <NvidiaPool />}
       <UsersPanel
         currentEmail={auth.email}
         isAdmin={auth.isAdmin}

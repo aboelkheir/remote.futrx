@@ -22,7 +22,7 @@ func newHarnessRoutes(
 	deps httpDependencies,
 	bindings []harnessauth.Binding,
 	recorder coreaudit.Recorder,
-) (*harnesstransport.Handler, *harnesstransport.Socket) {
+) (routeRegistrar, *harnesstransport.Socket) {
 	audited := make([]harnessauth.Binding, len(bindings))
 	for i, binding := range bindings {
 		audited[i] = binding.WithAudit(recorder)
@@ -39,7 +39,11 @@ func newHarnessRoutes(
 		AuthenticationDisabled: deps.Services.Auth == nil,
 		SessionToken:           sessionToken,
 	})
-	return handler, harnesstransport.NewSocket(bindings, deps.Services.AccountAccess)
+	var routes routeRegistrar = handler
+	if deps.Services.Nvidia != nil && deps.Services.Auth != nil {
+		routes = routeRegistrars{handler, harnesstransport.NvidiaRoutes{Pool: deps.Services.Nvidia}}
+	}
+	return routes, harnesstransport.NewSocket(bindings, deps.Services.AccountAccess)
 }
 
 // newHarnessLauncher returns the launcher that runs the providers' login
@@ -62,6 +66,8 @@ func newSkillCatalog(
 }
 
 // newHarnessCatalog builds the server's compiled harnesses for this host.
-func newHarnessCatalog(host coreconfig.Host) (*harnessmodule.Catalog, error) {
-	return harnessbuiltin.NewCatalog(host)
+func newHarnessCatalog(host coreconfig.Host, baseURL string) (*harnessmodule.Catalog, error) {
+	env := harnessbuiltin.HostEnvironment(host)
+	env.BaseURL = baseURL
+	return harnessbuiltin.NewCatalogFor(env)
 }

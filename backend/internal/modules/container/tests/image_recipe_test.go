@@ -2,6 +2,7 @@ package tests
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 
@@ -196,7 +197,12 @@ func TestImageInstallScriptPreservesPlanOrderAndExactShellRendering(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
+	bridge, err := os.ReadFile("../service/image/odoo-preview.cjs")
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := strings.ReplaceAll(imageInstallPreamble, "__NODE_MAJOR__", harnessprovisioning.MustPin("NODE_MAJOR")) +
+		"\ncat > /usr/local/bin/odoo-preview <<'ODOO_PREVIEW'\n" + string(bridge) + "\nODOO_PREVIEW\nchmod 0755 /usr/local/bin/odoo-preview\n" +
 		"\n\n# Agent CLIs.\nnpm install -g '@example/alpha cli@1.2.3' @example/gamma --silent 2>&1 | tail -8" +
 		"\n\n# Script-installed agent CLI.\n(\ncurl -fsSL https://example.test/beta | bash\ninstall beta\n)" +
 		"\n\n# Sanity check the full toolchain.\nwhich 'alpha cli' beta git gh jq node npm python3 ssh\n" +

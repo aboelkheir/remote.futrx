@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -56,8 +57,13 @@ type AccountAssignments struct {
 
 // accountUse lives until the runner has stopped the CLI and released its home.
 type accountUse struct {
+	token  string
+	ctx    context.Context
 	cancel context.CancelFunc
 }
+
+// turnGrant identifies a cancellable run in the request context.
+type turnGrant struct{}
 
 // OpenOwnership loads the assignment index. Accounts are indexed as their
 // providers open, before requests can reach the server.
@@ -364,7 +370,8 @@ func (o *Ownership) BeginUse(ctx context.Context, p service.ProviderID, id strin
 		return ctx, "", nil, err
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	use := &accountUse{cancel: cancel}
+	use := &accountUse{cancel: cancel, ctx: ctx}
+	ctx = context.WithValue(ctx, turnGrant{}, use)
 	if o.active[key] == nil {
 		o.active[key] = make(map[*accountUse]struct{})
 	}
@@ -379,6 +386,32 @@ func (o *Ownership) BeginUse(ctx context.Context, p service.ProviderID, id strin
 		}
 	})
 	return ctx, o.owners.Entries[key].Scope, end, nil
+}
+
+// NvidiaGrant issues a short-lived capability only after the runner selects a team login.
+func (o *Ownership) NvidiaGrant(ctx context.Context) string {
+	use, _ := ctx.Value(turnGrant{}).(*accountUse)
+	if use == nil {
+		return ""
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	use.token = rand.Text()
+	return use.token
+}
+
+// hasNvidiaGrant rejects expired, revoked or completed turns.
+func (o *Ownership) hasNvidiaGrant(token string) bool {
+	o.mu.RLock()
+	defer o.mu.RUnlock()
+	for _, group := range o.active {
+		for use := range group {
+			if use.token == token && use.ctx.Err() == nil {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Revision lets clients refresh dormant harnesses when a grant changes.

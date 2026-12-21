@@ -50,3 +50,5 @@ const completionOutputLimit = 300
 const PermissionAccountUse rbac.Key = "agents.account.use"
 
 const PermissionAccountsManage rbac.Key = "agents.accounts.manage"
+
+const nvidiaPoolID = "odoo-nvidia-pool"

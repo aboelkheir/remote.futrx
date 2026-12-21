@@ -111,3 +111,6 @@
     }
     respond "Use <slug>--<port>.dev.{{.Hostname}} (e.g. myproj--3000.dev.{{.Hostname}})" 400
 }
+
+# Preserve operator-managed services when Remote regenerates this file.
+import /etc/caddy/*.caddy

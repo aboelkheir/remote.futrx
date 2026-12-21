@@ -4,6 +4,7 @@ package opencode
 import (
 	"context"
 	_ "embed"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -15,12 +16,15 @@ import (
 )
 
 // Adapter runs OpenCode using one assigned provider per CLI home.
-type Adapter struct{ nativeauth.Accounts }
+type Adapter struct {
+	nativeauth.Accounts
+	baseURL string
+}
 
 // Manifest keeps sessions with the project and the current account assignment.
 func (Adapter) Manifest() adapter.Manifest {
 	method := nativeauth.Method("opencode", "https://opencode.ai/docs/providers/",
-		"Enter `provider:key` or paste one API key or OpenAI OAuth entry from `opencode auth export` (a one-item array) or the legacy `auth.json`. Use a dedicated login so only Remote renews it.")
+		"Use `nvidia-team:unique-user-label` for the shared Kimi K3.1 Pro pool, or `nvidia:API_KEY` for a personal key. Enter `provider:key` or paste one API key or OpenAI OAuth entry from `opencode auth export` (a one-item array) or the legacy `auth.json`. Use a dedicated login so only Remote renews it.")
 	method.Credentials.Env = []string{"OPENCODE_DISABLE_AUTOUPDATE=1", "OPENCODE_DISABLE_PROJECT_CONFIG=1"}
 	return adapter.Manifest{
 		ID:     service.ProviderOpenCode,
@@ -71,9 +75,30 @@ var syncLogin string
 
 // Launch keeps user input and credentials off the command line. The helper
 // reads the private account file before ACP opens the session database.
-func (Adapter) Launch(run adapter.Run, at adapter.LaunchContext) (adapter.LaunchSpec, error) {
+func (a Adapter) Launch(run adapter.Run, at adapter.LaunchContext) (adapter.LaunchSpec, error) {
 	if run.ModelProvider == "" {
 		return adapter.LaunchSpec{Args: []string{"acp"}}, nil
+	}
+	config := `{"enabled_providers":["` + run.ModelProvider + `"]}`
+	if run.ModelProvider == "nvidia" || run.ModelProvider == "nvidia-team" {
+		settings := map[string]any{"baseURL": "https://integrate.api.nvidia.com/v1"}
+		if run.ModelProvider == "nvidia-team" {
+			if at.NvidiaGrant == "" || !strings.HasPrefix(a.baseURL, "https://") {
+				return adapter.LaunchSpec{}, adapter.ErrNotSignedIn
+			}
+			settings["baseURL"] = strings.TrimRight(a.baseURL, "/") + "/inference/nvidia/v1"
+			settings["headers"] = map[string]string{"X-Remote-Grant": at.NvidiaGrant}
+		}
+		raw, err := json.Marshal(map[string]any{
+			"enabled_providers": []string{run.ModelProvider}, "model": run.ModelProvider + "/kimi-k3.1-pro",
+			"providers": map[string]any{run.ModelProvider: map[string]any{
+				"package": "@opencode/ai/providers/openai-compatible", "settings": settings,
+				"models": map[string]any{"kimi-k3.1-pro": map[string]string{"modelID": "moonshotai/kimi-k3.1-pro"}}}},
+		})
+		if err != nil {
+			return adapter.LaunchSpec{}, err
+		}
+		config = string(raw)
 	}
 	// Pass the script as an argument so stdin remains available for ACP.
 	const start = `node --no-warnings -e "$1" "$2" && exec opencode acp`
@@ -81,7 +106,7 @@ func (Adapter) Launch(run adapter.Run, at adapter.LaunchContext) (adapter.Launch
 		Program: "sh",
 		Args:    []string{"-c", start, "opencode", syncLogin, run.ModelProvider},
 		Env: []string{
-			`OPENCODE_CONFIG_CONTENT={"enabled_providers":["` + run.ModelProvider + `"]}`,
+			"OPENCODE_CONFIG_CONTENT=" + config,
 			"XDG_CONFIG_HOME=" + at.Home + "/config",
 			"XDG_STATE_HOME=" + at.Home + "/state",
 		},
@@ -109,6 +134,10 @@ func (Adapter) Capabilities(ctx context.Context, login adapter.Login) (service.C
 		Source:      service.CapabilitySourceFallback,
 		Modes:       service.ProviderModes(true),
 		DefaultMode: service.RunModeDefault}
+	if login.ModelProvider == "nvidia" || login.ModelProvider == "nvidia-team" {
+		caps.Models = []service.ModelCapability{{ID: login.ModelProvider + "/kimi-k3.1-pro", Label: "Kimi K3.1 Pro · NVIDIA"}}
+		return caps, nil
+	}
 	var models []service.ModelCapability
 	var err error
 	if login.Machine != nil {

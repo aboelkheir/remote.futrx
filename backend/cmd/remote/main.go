@@ -70,7 +70,7 @@ func main() {
 	// Container and workspace capabilities
 	////////////////////////////////////////
 	host := coreconfig.LoadHost()
-	harnessModules, err := newHarnessCatalog(host)
+	harnessModules, err := newHarnessCatalog(host, cfg.BaseURL)
 	if err != nil {
 		log.Fatalf("configure agent modules: %v", err)
 	}

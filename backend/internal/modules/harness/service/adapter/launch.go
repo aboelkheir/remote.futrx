@@ -65,7 +65,8 @@ type TempFile struct {
 // LaunchContext is where the platform will start the process. Launch reads
 // it to build paths and arguments.
 type LaunchContext struct {
-	Scope Scope
+	NvidiaGrant string
+	Scope       Scope
 	// WorkDir is the folder the process starts in, as the process sees it.
 	WorkDir string
 	// Home is the CLI home of this run, as the process sees it: the default
