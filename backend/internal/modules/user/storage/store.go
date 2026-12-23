@@ -133,6 +133,9 @@ func (s *Store) SetRole(_ context.Context, email string, role user.Role) error {
 	if !ok {
 		return user.ErrNotFound
 	}
+	if u.Disabled && role == user.RoleAdmin {
+		return user.ErrInvalidRole
+	}
 	u.Role = role
 	m[em] = u
 	return s.saveLocked(m)
@@ -199,4 +202,24 @@ func (s *Store) saveLocked(m map[string]user.User) error {
 		enc.SetIndent("", "  ")
 		return enc.Encode(out)
 	})
+}
+
+// SetDisabled updates the member under the same lock as role changes.
+func (s *Store) SetDisabled(_ context.Context, email string, disabled bool) (user.User, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, err := s.loadLocked()
+	if err != nil {
+		return user.User{}, err
+	}
+	u, ok := m[email]
+	if !ok {
+		return user.User{}, user.ErrNotFound
+	}
+	if u.Role == user.RoleAdmin {
+		return user.User{}, user.ErrAdminRequired
+	}
+	u.Disabled = disabled
+	m[email] = u
+	return u, s.saveLocked(m)
 }

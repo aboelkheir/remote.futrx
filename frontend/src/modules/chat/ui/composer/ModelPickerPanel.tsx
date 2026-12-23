@@ -99,7 +99,37 @@ export function ModelPickerPanel({
       (item) => item.id === selected,
     )?.modelProvider;
   });
-  const rows = modelPickerService.visible(available, view, query, favorites);
+  const [source, setSource] = useState("");
+  const gateway =
+    view.kind === "provider" &&
+    view.provider === "opencode" &&
+    accountsForProvider(authProviders, view.provider)?.items.find(
+      (a) => a.id === accountFor(view.provider),
+    )?.modelProvider === "nvidia-team";
+  const refreshedGateway = useRef(false);
+  useEffect(() => {
+    if (!gateway) {
+      refreshedGateway.current = false;
+      return;
+    }
+    if (refreshedGateway.current) return;
+    refreshedGateway.current = true;
+    if (!refreshing) void onRefresh();
+  }, [gateway, refreshing, onRefresh]);
+  const allRows = modelPickerService.visible(available, view, query, favorites);
+  const sources =
+    gateway && !query.trim()
+      ? [
+          ...new Set(
+            allRows
+              .filter((row) => row.label.includes(" · "))
+              .map((row) => row.label.split(" · ")[0]),
+          ),
+        ]
+      : [];
+  const rows = sources.includes(source)
+    ? allRows.filter((row) => row.label.startsWith(source + " · "))
+    : allRows;
   const [highlight, setHighlight] = useState(() =>
     Math.max(
       0,
@@ -246,6 +276,24 @@ export function ModelPickerPanel({
             onPickAccount={onPickAccount}
           />
 
+          {sources.length > 0 && (
+            <div class="flex flex-wrap gap-1 mx-3 mb-2">
+              {["", ...sources].map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  class="btn btn-sm aria-pressed:bg-tint-strong"
+                  aria-pressed={source === name}
+                  onClick={() => {
+                    setSource(name);
+                    setHighlight(0);
+                  }}
+                >
+                  {name || "All"}
+                </button>
+              ))}
+            </div>
+          )}
           {noAccounts ? (
             <p class="min-h-0 flex-1 overflow-y-auto px-5 py-8 text-center text-[13px] text-ink-300">
               No authorized accounts. Ask an administrator to grant account

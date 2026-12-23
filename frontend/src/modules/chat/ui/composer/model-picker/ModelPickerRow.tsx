@@ -46,7 +46,7 @@ export function ModelPickerRow({
         data-index={index}
         role="option"
         aria-selected={selected}
-        title={selected ? currentSelection : undefined}
+        title={selected ? currentSelection : row.label}
         disabled={blocked}
         onClick={onChoose}
         onMouseMove={() => {

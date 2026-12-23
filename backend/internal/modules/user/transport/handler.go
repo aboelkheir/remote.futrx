@@ -131,6 +131,22 @@ func (h *Handler) handleResource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if len(parts) == 2 && parts[1] == "disabled" && r.Method == http.MethodPut {
+		var body struct {
+			Disabled *bool `json:"disabled"`
+		}
+		if coretransport.DecodeJSON(r, user.MaxRequestBytes, &body) != nil || body.Disabled == nil {
+			coretransport.SendErr(w, 400, "expected disabled")
+			return
+		}
+		updated, err := h.service.SetDisabled(r.Context(), caller, email, *body.Disabled)
+		if err != nil {
+			sendError(w, err)
+			return
+		}
+		coretransport.SendJSON(w, 200, updated)
+		return
+	}
 	if len(parts) == 2 && parts[1] == user.RoleSegment {
 		if r.Method != http.MethodPut {
 			coretransport.SendErr(w, http.StatusMethodNotAllowed, "method not allowed")

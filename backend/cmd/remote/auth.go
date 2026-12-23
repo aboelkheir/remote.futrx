@@ -42,7 +42,7 @@ func sessionToken(r *http.Request) string {
 // MemberPassword returns a password verifier for an existing local registration.
 func (a userDirectoryAdapter) MemberPassword(ctx context.Context, email string) string {
 	u, err := a.users.Get(ctx, email)
-	if err != nil || u == nil {
+	if err != nil || u == nil || u.Disabled {
 		return ""
 	}
 	return u.PasswordHash

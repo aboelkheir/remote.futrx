@@ -10,5 +10,6 @@ export const userService = {
   add: userApi.add.bind(userApi),
   list: userApi.list.bind(userApi),
   remove: userApi.remove.bind(userApi),
+  setDisabled: userApi.setDisabled,
   setRole: userApi.setRole.bind(userApi),
 };

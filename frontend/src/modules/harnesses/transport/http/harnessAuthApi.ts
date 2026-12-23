@@ -23,6 +23,18 @@ interface DeviceLoginStart {
 }
 
 export const harnessAuthApi = {
+  personalAccounts: (id = "", shares: string[] = []) =>
+    requestJson<{ id: string; label: string; shares: string[] | null }[]>(
+      "POST",
+      API_ROUTES.personalAccounts,
+      { id, shares },
+    ),
+  personalDevice: (provider: string, code?: string) =>
+    requestJson<AgentAuthLoginSnapshot>(
+      "POST",
+      API_ROUTES.personalDevice(provider),
+      { code },
+    ),
   personal: (provider: string, key: string) =>
     requestJson<AgentAuthSnapshot>("POST", API_ROUTES.personalKey, {
       provider,

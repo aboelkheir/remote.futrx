@@ -71,3 +71,10 @@ func newHarnessCatalog(host coreconfig.Host, baseURL string) (*harnessmodule.Cat
 	env.BaseURL = baseURL
 	return harnessbuiltin.NewCatalogFor(env)
 }
+
+// newGateway connects catalog discovery to the turn credential store.
+func newGateway(owners *harnessauth.Ownership) *harnessauth.NvidiaPool {
+	pool := harnessauth.NewNvidiaPool(owners)
+	pool.Discover = harnesstransport.GatewayDiscovery(nil)
+	return pool
+}

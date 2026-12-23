@@ -27,6 +27,7 @@ export function UsersSettingsPage() {
         canAddUsers={auth.googleOAuthEnabled}
         onAdd={userDirectory.add}
         onRemove={userDirectory.remove}
+        onDisabled={userDirectory.setDisabled}
         onSetRole={userDirectory.setRole}
         customRoles={permissions.roles}
         bindings={permissions.bindings}

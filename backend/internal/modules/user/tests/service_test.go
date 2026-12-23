@@ -324,3 +324,39 @@ func TestFirstAdminIsTheOldestAdministrator(t *testing.T) {
 		t.Fatalf("FirstAdmin() on a failing store = %+v, %v; want the store error", first, err)
 	}
 }
+
+func TestDisableMemberPreservesRegistrationAndProtectsAdmins(t *testing.T) {
+	ctx := t.Context()
+	users, err := service.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = users.Add(ctx, admin.Email, user.RoleAdmin, ""); err != nil {
+		t.Fatal(err)
+	}
+	original, err := users.Add(ctx, member.Email, "", admin.Email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = users.SetDisabled(ctx, member, admin.Email, true); err == nil {
+		t.Fatal("member disabled admin")
+	}
+	if _, err = users.SetDisabled(ctx, admin, admin.Email, true); err == nil {
+		t.Fatal("self lockout allowed")
+	}
+	if _, err = users.SetDisabled(ctx, admin, member.Email, true); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := users.IsRegistered(ctx, member.Email); ok {
+		t.Fatal("disabled member can sign in")
+	}
+	if _, ok, _ := users.Registration(ctx, member.Email); ok {
+		t.Fatal("disabled member can use grants")
+	}
+	if _, err = users.SetDisabled(ctx, admin, member.Email, false); err != nil {
+		t.Fatal(err)
+	}
+	if stamp, ok, _ := users.Registration(ctx, member.Email); !ok || stamp != original.AddedAt {
+		t.Fatal("registration changed")
+	}
+}

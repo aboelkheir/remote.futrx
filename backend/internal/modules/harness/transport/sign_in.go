@@ -86,6 +86,34 @@ func (s *signInRoutes) registerRoutes(mux *http.ServeMux) {
 			s.handleStatus(binding, w, r)
 		})
 
+		if (binding.Flow() == auth.FlowDevice || binding.Flow() == auth.FlowCode) && binding.AccountsAvailable() {
+			mux.HandleFunc("POST "+prefix+"/personal-login", func(w http.ResponseWriter, r *http.Request) {
+				if _, ok := coretransport.RequireCaller(w, r); !ok {
+					return
+				}
+				var input struct {
+					Code *string `json:"code"`
+				}
+				if coretransport.DecodeJSON(r, 8192, &input) != nil {
+					coretransport.SendErr(w, 400, "invalid request")
+					return
+				}
+				if input.Code != nil {
+					if err := binding.PersonalCode(r.Context(), *input.Code); err != nil {
+						coretransport.SendErr(w, 400, "Sign-in code rejected or expired.")
+						return
+					}
+					coretransport.SendJSON(w, 200, auth.LoginSnapshot{Completed: true})
+					return
+				}
+				state, err := binding.PersonalLogin(r.Context())
+				if err != nil {
+					sendAccountError(w, err)
+					return
+				}
+				coretransport.SendJSON(w, 200, state)
+			})
+		}
 		if binding.ID() == "opencode" && binding.AccountsAvailable() {
 			mux.HandleFunc("POST "+prefix+"/personal", func(w http.ResponseWriter, r *http.Request) {
 				if _, ok := coretransport.RequireCaller(w, r); !ok {
@@ -95,7 +123,7 @@ func (s *signInRoutes) registerRoutes(mux *http.ServeMux) {
 					Provider string `json:"provider"`
 					Key      string `json:"key"`
 				}
-				if coretransport.DecodeJSON(r, 8192, &body) != nil {
+				if coretransport.DecodeJSON(r, 70000, &body) != nil {
 					coretransport.SendErr(w, 400, "invalid input")
 					return
 				}

@@ -16,9 +16,11 @@ type AccountOwners struct {
 // AccountOwner binds a saved account to one registration of an email.
 // Scope changes with each grant, including reassignment to a former owner.
 type AccountOwner struct {
-	Email   string `json:"email,omitempty"`
-	AddedAt int64  `json:"addedAt,omitempty"`
-	Scope   string `json:"scope,omitempty"`
+	Personal   bool   `json:"personal,omitempty"`
+	Recipients string `json:"recipients,omitempty"`
+	Email      string `json:"email,omitempty"`
+	AddedAt    int64  `json:"addedAt,omitempty"`
+	Scope      string `json:"scope,omitempty"`
 }
 
 // AccountSet is one provider's persisted saved accounts and which of them is

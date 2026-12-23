@@ -2,6 +2,7 @@
 export type UserRole = "admin" | "";
 
 export interface User {
+  disabled?: boolean;
   email: string;
   role: UserRole;
   addedAt: number;
@@ -13,7 +14,9 @@ export interface HarnessAssignment {
   accountId: string;
   label: string;
   owner?: string;
+  personal?: boolean;
   duplicate?: boolean;
+  shared?: boolean;
 }
 export interface HarnessAssignments {
   revision: number;
@@ -21,12 +24,22 @@ export interface HarnessAssignments {
 }
 
 export interface NvidiaKey {
+  provider: string;
+  baseUrl: string;
+  multi: number;
+  shares?: string[];
+  count: number;
   id: string;
   label: string;
   disabled: boolean;
 }
 export interface NvidiaEdit {
-  action: "list" | "add" | "disable" | "enable" | "up" | "remove";
+  provider?: string;
+  baseUrl?: string;
+  multi?: number;
+  shares?: string[];
+  action:
+    "edit" | "test" | "list" | "add" | "disable" | "enable" | "up" | "remove";
   id?: string;
   label?: string;
   key?: string;

@@ -37,16 +37,30 @@ commits for upgrades. Stock releases do not include these changes.
   transcription key in Users. Recording sends audio to OpenAI after stop
   and can consume API credits. No keys ship in this branch.
 
-## NVIDIA
+## AI connections
 
-Use Settings → Users to add authorized upstream keys in priority order.
-Create a named OpenCode login per member using nvidia-team:unique-label
-and assign each login to its owner. This label is not an upstream key.
-The server checks an active run capability, accepts only Kimi K3.1 Pro,
-and forwards the request with its own credential. A 502, 503 or 504 before
-streaming permits the next enabled key. A 429 is returned with Retry-After
-without switching accounts. No request is replayed after streaming starts.
-For a personal NVIDIA key, use the personal form instead.
+Settings → Users manages client keys. A blank recipient list grants client
+access to all members with permission to use the OpenCode gateway account.
+Specify registered addresses to restrict a key to those members.
+Settings → Security manages personal keys, device sign-ins and sharing.
+Use the full directory address for local users, including @local.invalid.
+Demote an administrator before disabling that user. Disabling a member
+revokes sign-in and retains their assignments for later reactivation.
+
+Keep one OpenCode gateway account configured with nvidia-team:team. Pick
+Client & personal APIs in the chat account menu. Discovery uses GET /models
+on public HTTPS OpenAI-compatible endpoints and filters known non-chat
+families. Some endpoints list models unavailable for a given plan.
+The multiplier is stored as configuration only. No billing rate is changed.
+Priority follows the list order within one source, owner, endpoint and
+model. Requests retry other authorized keys on quota, transient failure
+or rejected credentials, only before output begins. Cooldowns follow
+Retry-After and default to one minute. Model changes require user selection.
+
+New gateway credentials are sealed with data/gateway.key. Include this
+private file in access-controlled backups alongside agent-accounts.json.
+Legacy NVIDIA keys remain readable and are sealed on the next pool edit.
+Native CLI accounts use the existing store and project isolation rules.
 
 ## Development
 

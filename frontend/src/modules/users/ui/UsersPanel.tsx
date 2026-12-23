@@ -26,6 +26,7 @@ interface UsersPanelProps {
   bindings: RbacBinding[];
   onAdd: (email: string, role: UserRole, password?: string) => Promise<void>;
   onRemove: (email: string) => Promise<void>;
+  onDisabled: (email: string, disabled: boolean) => Promise<void>;
   onSetRole: (email: string, role: UserRole) => Promise<void>;
   onBindRole: (email: string, roleId: string) => Promise<void>;
   onUnbindRole: (email: string, roleId: string) => Promise<void>;
@@ -47,6 +48,7 @@ export function UsersPanel({
   bindings,
   onAdd,
   onRemove,
+  onDisabled,
   onSetRole,
   onBindRole,
   onUnbindRole,
@@ -78,8 +80,8 @@ export function UsersPanel({
         <div class="flex-1 min-w-0">
           <div class="text-[14.5px] font-semibold text-ink-50">Users</div>
           <div class="text-[12.5px] text-ink-300 mt-0.5 leading-snug">
-            Assign saved harness accounts to each user, including yourself. Each
-            account can belong to one user at a time.
+            Manage sign-in, roles and assigned accounts. Members manage their
+            own connections in Security.
           </div>
         </div>
         {loading && <Loader class="w-4 h-4 mt-2 text-ink-300 animate-spin" />}
@@ -109,6 +111,7 @@ export function UsersPanel({
           onRemove={removeUser}
           customRoles={customRoles}
           bindings={bindings}
+          onDisabled={onDisabled}
           onSetRole={onSetRole}
           onBindRole={onBindRole}
           onUnbindRole={onUnbindRole}
@@ -232,6 +235,7 @@ function UserList({
   customRoles,
   bindings,
   onRemove,
+  onDisabled,
   onSetRole,
   onBindRole,
   onUnbindRole,
@@ -242,6 +246,7 @@ function UserList({
   customRoles: RbacRole[];
   bindings: RbacBinding[];
   onRemove: (email: string) => Promise<void>;
+  onDisabled: (email: string, disabled: boolean) => Promise<void>;
   onSetRole: (email: string, role: UserRole) => Promise<void>;
   onBindRole: (email: string, roleId: string) => Promise<void>;
   onUnbindRole: (email: string, roleId: string) => Promise<void>;
@@ -276,6 +281,7 @@ function UserList({
             customRoles={customRoles}
             boundRoles={boundCustomRoles(bindings, customRoles, u.email)}
             onRemove={() => onRemove(u.email)}
+            onDisabled={() => onDisabled(u.email, !u.disabled)}
             onSetRole={(r) => onSetRole(u.email, r)}
             onBindRole={(roleId) => onBindRole(u.email, roleId)}
             onUnbindRole={(roleId) => onUnbindRole(u.email, roleId)}
@@ -293,6 +299,7 @@ function UserRow({
   customRoles,
   boundRoles,
   onRemove,
+  onDisabled,
   onSetRole,
   onBindRole,
   onUnbindRole,
@@ -302,6 +309,7 @@ function UserRow({
   customRoles: RbacRole[];
   boundRoles: RbacRole[];
   onRemove: () => Promise<void>;
+  onDisabled: () => Promise<void>;
   onSetRole: (role: UserRole) => Promise<void>;
   onBindRole: (roleId: string) => Promise<void>;
   onUnbindRole: (roleId: string) => Promise<void>;
@@ -397,13 +405,22 @@ function UserRow({
             }
             customRoles={customRoles}
             boundRoleIds={new Set(boundRoles.map((role) => role.id))}
-            disabled={busy}
+            disabled={busy || user.disabled}
             onSelect={changeRole}
             ariaLabel={`Role for ${user.email}`}
             title="Change role"
             wrapperClass="w-auto"
             class="h-7 px-1.5 rounded border border-line bg-inset text-[11.5px] text-ink-50 focus:outline-none focus:border-accent-blue/50 disabled:opacity-50"
           />
+          {!isSelf && user.role !== "admin" && (
+            <button
+              class="btn btn-sm"
+              disabled={busy}
+              onClick={() => run(onDisabled)}
+            >
+              {user.disabled ? "Enable" : "Disable"}
+            </button>
+          )}
           <RemoveButton
             onClick={() => run(onRemove)}
             disabled={busy}

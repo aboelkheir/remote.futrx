@@ -5,6 +5,7 @@ import "strings"
 // User is one registered email. AddedAt is unix millis; AddedBy is the
 // email of the admin who added them (empty for the bootstrap admin).
 type User struct {
+	Disabled     bool   `json:"disabled,omitempty"`
 	PasswordHash string `json:"-"`
 	Email        string `json:"email"`
 	Role         Role   `json:"role"`

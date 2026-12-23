@@ -2,12 +2,21 @@ package auth
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/json"
+	coreaccess "github.com/futrx-com/remote.futrx.com/internal/core/access"
 	"strings"
 	"sync"
 
 	coreaudit "github.com/futrx-com/remote.futrx.com/internal/core/audit"
 	"github.com/futrx-com/remote.futrx.com/internal/modules/harness/service"
 )
+
+// personalDevice pins a pending device login to one registration.
+type personalDevice struct {
+	email string
+	added int64
+}
 
 // Flow names how a provider signs in: a managed authorization-code,
 // device-code, or API key flow, or an external login that Remote does not
@@ -395,12 +404,23 @@ func (b Binding) SetAPIKey(ctx context.Context, key string) error {
 	return b.setAPIKey(ctx, key)
 }
 
-// SavePersonalKey accepts only direct OpenCode keys. A member can never
+// SavePersonalKey accepts direct OpenCode keys and validated ChatGPT exports. A member can never
 // select a stored account, a team grant, a custom endpoint or another owner.
 func (b Binding) SavePersonalKey(ctx context.Context, provider, key string) error {
 	s, ok := b.accounts.(*AccountService)
 	if !ok || s == nil || b.id != service.ProviderOpenCode || s.config.Provider != service.ProviderOpenCode || s.config.Import == nil {
 		return ErrUnsupportedFlow
+	}
+	if provider == "openai-login" {
+		if len(key) > 65536 || (!strings.HasPrefix(key, "[") && !strings.HasPrefix(key, "{")) {
+			return ErrInvalidImport
+		}
+		raw, err := s.config.Import(key)
+		var login map[string]struct{ Type string }
+		if err != nil || json.Unmarshal(raw, &login) != nil || len(login) != 1 || login["openai"].Type != "oauth" {
+			return ErrInvalidImport
+		}
+		return s.saveImported(ctx, "", "", key, true)
 	}
 	if provider != "openai" && provider != "anthropic" && provider != "nvidia" {
 		return ErrInvalidImport
@@ -484,4 +504,54 @@ func statusSubscription[S any](subscribe func() (<-chan S, func())) func() Subsc
 			},
 		}
 	}
+}
+
+// PersonalLogin uses the provider’s isolated login home. Only a fresh login
+// can be created here, and completion never writes the host credentials.
+func (b Binding) PersonalLogin(ctx context.Context) (LoginSnapshot, error) {
+	s, ok := b.accounts.(*AccountService)
+	if !ok || (b.flow != FlowDevice && b.flow != FlowCode) {
+		return LoginSnapshot{}, ErrUnsupportedFlow
+	}
+	o, ok := s.store.(*Ownership)
+	if !ok {
+		return LoginSnapshot{}, coreaccess.ErrDenied
+	}
+	actor, ok := coreaccess.ActorFromContext(ctx)
+	if !ok || actor.Email == "" || actor.IsSystem() {
+		return LoginSnapshot{}, coreaccess.ErrDenied
+	}
+	added, ok, err := o.directory.Registration(ctx, actor.Email)
+	if err != nil || !ok {
+		return LoginSnapshot{}, coreaccess.ErrDenied
+	}
+	ctx = context.WithValue(ctx, personalDevice{}, &personalDevice{actor.Email, added})
+	return s.StartAccountLogin(ctx, "Personal "+s.config.Label+" · "+rand.Text()[:8], "")
+}
+
+// PersonalCode binds an authorization code to the initiating registration.
+// Hold the start lock so an admin refresh cannot replace the target mid-submit.
+func (b Binding) PersonalCode(ctx context.Context, code string) error {
+	s, ok := b.accounts.(*AccountService)
+	if !ok || b.flow != FlowCode {
+		return ErrUnsupportedFlow
+	}
+	s.loginMu.Lock()
+	defer s.loginMu.Unlock()
+	s.mu.Lock()
+	pending := s.login
+	s.mu.Unlock()
+	actor, ok := coreaccess.ActorFromContext(ctx)
+	if !ok || actor.IsSystem() || pending == nil || pending.personal == nil || pending.personal.email != actor.Email {
+		return coreaccess.ErrDenied
+	}
+	owners, ok := s.store.(*Ownership)
+	if !ok {
+		return coreaccess.ErrDenied
+	}
+	stamp, found, err := owners.directory.Registration(ctx, actor.Email)
+	if err != nil || !found || stamp != pending.personal.added {
+		return coreaccess.ErrDenied
+	}
+	return b.SubmitCode(ctx, code)
 }
