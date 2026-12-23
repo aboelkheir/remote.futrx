@@ -33,13 +33,13 @@ export function GoogleOAuthSettings() {
               </span>
             ) : (
               <span class="text-[11px] text-accent-yellow">
-                required before inviting users
+                optional for local accounts
               </span>
             )}
           </div>
           <div class="text-[12px] text-ink-300 mt-1 leading-relaxed">
-            Administrators use the local password. Invited users use these
-            Google OAuth credentials.
+            Enable Google sign-in to invite users by email. Local users sign in
+            with their username and password.
           </div>
         </div>
       </header>

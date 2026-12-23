@@ -10,7 +10,8 @@ import type {
 import type { User, UserRole } from "@/modules/users/models/user.ts";
 import { DEFAULT_USER_ROLE } from "@/modules/users/constants/user-roles.ts";
 import { useConfirm } from "@/core/hooks/useConfirm.ts";
-import { AlertCircle, Check, Loader, X } from "@/core/ui/icons.tsx";
+import { Modal } from "@/core/ui/Modal.tsx";
+import { AlertCircle, Check, Loader, Plus, X } from "@/core/ui/icons.tsx";
 import { RoleSelect } from "@/modules/users/ui/RoleSelect.tsx";
 
 import { RemoveButton } from "@/core/ui/RemoveButton.tsx";
@@ -21,7 +22,7 @@ interface UsersPanelProps {
   users: User[] | null;
   loading: boolean;
   error: string | null;
-  canAddUsers: boolean;
+  googleEnabled: boolean;
   customRoles: RbacRole[];
   bindings: RbacBinding[];
   onAdd: (email: string, role: UserRole, password?: string) => Promise<void>;
@@ -32,18 +33,13 @@ interface UsersPanelProps {
   onUnbindRole: (email: string, roleId: string) => Promise<void>;
 }
 
-// UsersPanel is the admin-only directory for sign-in eligibility. Mirrors
-// the SecretsBody pattern: collapsible card, add-form on top, row actions
-// on the right. Renders a friendly notice (instead of hard-failing) when
-// the caller isn't an admin so non-admins who reach the account page still
-// see something sensible.
 export function UsersPanel({
   currentEmail,
   isAdmin,
   users,
   loading,
   error,
-  canAddUsers,
+  googleEnabled,
   customRoles,
   bindings,
   onAdd,
@@ -54,6 +50,8 @@ export function UsersPanel({
   onUnbindRole,
 }: UsersPanelProps) {
   const confirm = useConfirm();
+  const [creating, setCreating] = useState(false);
+  const [notice, setNotice] = useState("");
 
   const removeUser = async (email: string) => {
     await confirm({
@@ -76,17 +74,42 @@ export function UsersPanel({
 
   return (
     <section class="rounded-card border border-line bg-surface overflow-hidden">
-      <header class="px-4 py-3 flex items-start gap-3 border-b border-line">
-        <div class="flex-1 min-w-0">
-          <div class="text-[14.5px] font-semibold text-ink-50">Users</div>
-          <div class="text-[12.5px] text-ink-300 mt-0.5 leading-snug">
-            Manage sign-in, roles and assigned accounts. Members manage their
-            own connections in Security.
-          </div>
-        </div>
-        {loading && <Loader class="w-4 h-4 mt-2 text-ink-300 animate-spin" />}
+      <header class="px-4 py-4 flex items-center flex-wrap gap-3 border-b border-line">
+        <h2 class="flex-1 text-base font-semibold text-ink-50">
+          User directory{" "}
+          {users && (
+            <span class="ml-1 text-sm font-normal tabular-nums text-ink-300">
+              ({users.length})
+            </span>
+          )}
+        </h2>
+        {loading && <Loader class="w-4 h-4 text-ink-300 animate-spin" />}
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          class="btn btn-primary h-10 px-4 gap-2"
+          onClick={() => {
+            setNotice("");
+            setCreating(true);
+          }}
+        >
+          <Plus class="h-4 w-4" />
+          Create user
+        </button>
       </header>
-
+      {creating && (
+        <AddUserForm
+          googleEnabled={googleEnabled}
+          customRoles={customRoles}
+          onAdd={onAdd}
+          onBindRole={onBindRole}
+          onClose={() => setCreating(false)}
+          onCreated={(message) => {
+            setNotice(message);
+            setCreating(false);
+          }}
+        />
+      )}
       <div class="p-3 space-y-3">
         {error && (
           <div class="flex items-start gap-2.5 rounded-lg border border-accent-red/30 bg-accent-red/[0.08] px-3 py-2.5 text-[13px]">
@@ -94,16 +117,11 @@ export function UsersPanel({
             <div class="text-accent-red break-words">{error}</div>
           </div>
         )}
-        {!canAddUsers && (
-          <p class="text-xs text-ink-300">
-            Use a local username. Google invitations require Google sign-in.
+        {notice && (
+          <p class="text-sm text-ink-100" role="status">
+            {notice}
           </p>
         )}
-        <AddUserForm
-          customRoles={customRoles}
-          onAdd={onAdd}
-          onBindRole={onBindRole}
-        />
         <UserList
           users={users ?? []}
           loading={loading && users == null}
@@ -122,109 +140,197 @@ export function UsersPanel({
 }
 
 function AddUserForm({
+  googleEnabled,
   customRoles,
   onAdd,
   onBindRole,
-}: {
-  customRoles: RbacRole[];
-  onAdd: (email: string, role: UserRole, password?: string) => Promise<void>;
-  onBindRole: (email: string, roleId: string) => Promise<void>;
-}) {
-  const [email, setEmail] = useState("");
+  onClose,
+  onCreated,
+}: Pick<
+  UsersPanelProps,
+  "googleEnabled" | "customRoles" | "onAdd" | "onBindRole"
+> & { onClose: () => void; onCreated: (message: string) => void }) {
+  const [local, setLocal] = useState(true);
+  const [identity, setIdentity] = useState("");
   const [password, setPassword] = useState("");
-  const local = !!email.trim() && !email.includes("@");
   const [choice, setChoice] = useState<RoleChoice>({
     kind: "base",
     role: DEFAULT_USER_ROLE,
   });
   const [submitting, setSubmitting] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-
-  const submit = async (e: Event) => {
-    e.preventDefault();
-    const em = email.trim().toLowerCase();
-    if (
-      local &&
-      (!/^[a-z0-9][a-z0-9._-]{2,31}$/.test(em) ||
-        Array.from(password).length < 12)
-    ) {
-      setErr(
-        "Use a 3–32 character username and a password of at least 12 characters.",
+  const [error, setError] = useState("");
+  function changeMethod(next: boolean) {
+    if (next === local) return;
+    setLocal(next);
+    setIdentity("");
+    setPassword("");
+    setError("");
+  }
+  async function submit(event: Event) {
+    event.preventDefault();
+    if (submitting) return;
+    const name = identity.trim().toLowerCase();
+    if (local && !/^[a-z0-9][a-z0-9._-]{2,31}$/.test(name)) {
+      setError(
+        "Enter a 3–32 character username starting with a letter or number.",
       );
       return;
     }
-    if (!em) {
-      setErr("Email is required.");
+    if (local && Array.from(password).length < 12) {
+      setError("Use at least 12 characters for the password.");
       return;
     }
-    if (!local && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) {
-      setErr("That doesn't look like an email.");
+    if (
+      !local &&
+      (!googleEnabled || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(name))
+    ) {
+      setError("Enter a valid Google email address.");
       return;
     }
-    setErr(null);
     setSubmitting(true);
+    setError("");
     try {
       await onAdd(
-        em,
+        name,
         choice.kind === "base" ? choice.role : DEFAULT_USER_ROLE,
         local ? password : undefined,
       );
-      setPassword("");
-      setEmail("");
-      setChoice({ kind: "base", role: DEFAULT_USER_ROLE });
-      if (choice.kind === "custom")
-        await onBindRole(local ? em + "@local.invalid" : em, choice.roleId);
     } catch (e) {
-      setErr((e as Error).message);
-    } finally {
+      setError((e as Error).message);
       setSubmitting(false);
+      return;
     }
-  };
-
+    if (choice.kind === "custom") {
+      try {
+        await onBindRole(local ? name + "@local.invalid" : name, choice.roleId);
+      } catch (e) {
+        onCreated(
+          "Created " +
+            name +
+            " as a member. Assign the custom role in the directory. " +
+            (e as Error).message,
+        );
+        return;
+      }
+    }
+    onCreated(
+      "Created " +
+        name +
+        ". " +
+        (local
+          ? "They can sign in with their username and password."
+          : "They can sign in with Google."),
+    );
+  }
+  const field =
+    "mt-1.5 w-full h-10 px-3 rounded-lg border border-line bg-inset text-sm text-ink-50 focus:border-accent-blue focus:outline-none";
   return (
-    <form
-      onSubmit={submit}
-      class="rounded-md border border-line bg-tint p-2.5 space-y-2"
+    <Modal
+      open
+      titleId="create-user-title"
+      title="Create user"
+      subtitle="Choose how this user will sign in and what they can access."
+      busy={submitting}
+      onClose={onClose}
     >
-      <div class="grid gap-2 sm:grid-cols-[2fr_auto_auto] items-center">
-        <input
-          type="text"
-          value={email}
-          onInput={(e) => setEmail((e.target as HTMLInputElement).value)}
-          placeholder="Username or Google email"
-          spellcheck={false}
-          autoComplete="off"
-          class="h-9 px-2.5 rounded border border-line bg-inset text-[13px] text-ink-50 placeholder-ink-400 focus:outline-none focus:border-accent-blue/50"
-        />
-        <RoleSelect
-          value={choice}
-          customRoles={customRoles}
-          onSelect={setChoice}
-          ariaLabel="Role for new user"
-          class="h-9 px-2 rounded border border-line bg-inset text-[13px] text-ink-50 focus:outline-none focus:border-accent-blue/50"
-        />
-        <button
-          type="submit"
-          disabled={submitting}
-          class="btn btn-primary btn-sm disabled:opacity-50"
-        >
-          {submitting ? "Adding…" : "Add"}
-        </button>
-      </div>
-      {local && (
-        <input
-          required
-          type="password"
-          autoComplete="new-password"
-          value={password}
-          onInput={(e) => setPassword(e.currentTarget.value)}
-          placeholder="Password (12+ characters)"
-          aria-label="Local password"
-          class="w-full h-9 px-2.5 rounded border border-line bg-inset text-sm"
-        />
-      )}
-      {err && <div class="text-[11.5px] text-accent-red">{err}</div>}
-    </form>
+      <form onSubmit={submit} class="space-y-4 text-sm">
+        {googleEnabled && (
+          <fieldset disabled={submitting}>
+            <legend class="mb-2">Sign-in method</legend>
+            <div class="flex flex-wrap gap-4">
+              <label class="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="method"
+                  checked={local}
+                  onChange={() => changeMethod(true)}
+                />
+                Username and password
+              </label>
+              <label class="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="method"
+                  checked={!local}
+                  onChange={() => changeMethod(false)}
+                />
+                Google
+              </label>
+            </div>
+          </fieldset>
+        )}
+        <label class="block">
+          {local ? "Username" : "Google email"}
+          <input
+            key={String(local)}
+            required
+            disabled={submitting}
+            class={field}
+            type={local ? "text" : "email"}
+            autoComplete="off"
+            spellcheck={false}
+            autoCapitalize="none"
+            placeholder={local ? "e.g. sara" : "sara@example.com"}
+            value={identity}
+            onInput={(e) => setIdentity(e.currentTarget.value)}
+          />
+          {local && (
+            <span class="block mt-1 text-xs text-ink-300">
+              3–32 characters. Use letters, numbers, dots, underscores or
+              hyphens.
+            </span>
+          )}
+        </label>
+        {local && (
+          <label class="block">
+            Password
+            <input
+              type="password"
+              required
+              disabled={submitting}
+              autoComplete="new-password"
+              class={field}
+              placeholder="At least 12 characters"
+              value={password}
+              onInput={(e) => setPassword(e.currentTarget.value)}
+            />
+          </label>
+        )}
+        <div>
+          <div class="mb-1.5">Role</div>
+          <RoleSelect
+            value={choice}
+            disabled={submitting}
+            customRoles={customRoles}
+            onSelect={setChoice}
+            ariaLabel="Role for new user"
+            class="h-10 w-full px-3 rounded-lg border border-line bg-inset text-sm"
+          />
+        </div>
+        {error && (
+          <p role="alert" class="text-sm text-accent-red">
+            {error}
+          </p>
+        )}
+        <div class="flex justify-end gap-2 border-t border-line pt-4">
+          <button
+            type="button"
+            class="btn btn-sm"
+            disabled={submitting}
+            onClick={onClose}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            class="btn btn-primary btn-sm"
+            disabled={submitting}
+          >
+            {submitting ? "Creating…" : "Create user"}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
@@ -355,10 +461,15 @@ function UserRow({
 
   return (
     <div>
-      <div class="flex items-center gap-2 min-w-0">
+      <div class="flex flex-wrap items-center gap-2 min-w-0">
         <span class="text-[12.5px] text-ink-50 truncate" title={user.email}>
-          {user.email}
+          {user.email.endsWith("@local.invalid")
+            ? user.email.slice(0, -"@local.invalid".length)
+            : user.email}
         </span>
+        {user.disabled && (
+          <span class="text-xs text-accent-yellow">Disabled</span>
+        )}
         {user.role === "admin" && (
           <span class="inline-flex items-center h-5 px-1.5 rounded text-[11px] font-medium text-accent-blue bg-accent-blue/[0.14]">
             admin
