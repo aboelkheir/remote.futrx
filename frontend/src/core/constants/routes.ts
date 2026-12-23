@@ -32,6 +32,9 @@ function backendSuffix(path: string): string {
 }
 
 export const API_ROUTES = {
+  personalAccounts: "/api/opencode/personal-accounts",
+  personalDevice: (provider: string) =>
+    "/api/" + encodeURIComponent(provider) + "/personal-login",
   personalKey: "/api/opencode/personal",
   voiceApiKey: "/api/admin/voice/api-key",
   voiceTranscribe: "/api/voice/transcription",
@@ -221,6 +224,7 @@ export const API_ROUTES = {
   uploads: "/api/uploads",
   users: {
     nvidia: "/api/admin/nvidia",
+    personalConnections: "/api/opencode/connections",
     accounts: "/api/admin/harness-accounts",
     collection: "/api/admin/users",
     item: (email: string) => `/api/admin/users/${encodeURIComponent(email)}`,

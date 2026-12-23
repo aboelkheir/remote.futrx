@@ -89,7 +89,7 @@ func New(repo Repository, options ...Option) *Service {
 // and inviting the same email again must not restore old account grants.
 func (s *Service) Registration(ctx context.Context, email string) (int64, bool, error) {
 	row, err := s.Get(ctx, email)
-	if err != nil || row == nil {
+	if err != nil || row == nil || row.Disabled {
 		return 0, false, err
 	}
 	return row.AddedAt, true, nil
@@ -183,7 +183,7 @@ func (s *Service) IsRegistered(ctx context.Context, email string) (bool, error) 
 	if err != nil {
 		return false, err
 	}
-	return u != nil, nil
+	return u != nil && !u.Disabled, nil
 }
 
 // IsAdmin reports whether email is in the directory with the admin role.
@@ -199,7 +199,7 @@ func (s *Service) IsAdmin(ctx context.Context, email string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return u != nil && u.Role == user.RoleAdmin, nil
+	return u != nil && !u.Disabled && u.Role == user.RoleAdmin, nil
 }
 
 // FirstAdmin returns the administrator added first, or nil when the directory
@@ -212,7 +212,7 @@ func (s *Service) FirstAdmin(ctx context.Context) (*user.User, error) {
 	var oldest *user.User
 	for i := range list {
 		candidate := &list[i]
-		if candidate.Role != user.RoleAdmin {
+		if candidate.Disabled || candidate.Role != user.RoleAdmin {
 			continue
 		}
 		if oldest == nil || candidate.AddedAt < oldest.AddedAt {
@@ -395,6 +395,9 @@ func (s *Service) setRole(ctx context.Context, email string, role user.Role) (us
 	if existing == nil {
 		return user.User{}, user.ErrNotFound
 	}
+	if existing.Disabled && role == user.RoleAdmin {
+		return user.User{}, user.ErrInvalidRole
+	}
 	if existing.Role == user.RoleAdmin && role != user.RoleAdmin {
 		admins, err := s.countAdmins(ctx)
 		if err != nil {
@@ -420,7 +423,7 @@ func (s *Service) countAdmins(ctx context.Context) (int, error) {
 	}
 	n := 0
 	for _, u := range all {
-		if u.Role == user.RoleAdmin {
+		if !u.Disabled && u.Role == user.RoleAdmin {
 			n++
 		}
 	}
@@ -430,4 +433,31 @@ func (s *Service) countAdmins(ctx context.Context) (int, error) {
 // isLocalAdmin reports whether email is the local administrator.
 func (s *Service) isLocalAdmin(email string) bool {
 	return s != nil && s.signIn != nil && s.signIn.IsLocalAdmin(email)
+}
+
+// SetDisabled preserves membership and grants while blocking sign-in. Demote administrators first.
+func (s *Service) SetDisabled(ctx context.Context, caller coreaccess.Caller, email string, disabled bool) (user.User, error) {
+	if err := s.AuthorizeAdmin(caller); err != nil {
+		return user.User{}, err
+	}
+	email = user.NormalizeEmail(email)
+	if s.isLocalAdmin(email) || email == caller.Email {
+		return user.User{}, user.ErrCannotDemoteLocalAdmin
+	}
+	store, ok := s.repo.(interface {
+		SetDisabled(context.Context, string, bool) (user.User, error)
+	})
+	if !ok {
+		return user.User{}, user.ErrAdminRequired
+	}
+	updated, err := store.SetDisabled(ctx, email, disabled)
+	if err == nil && disabled {
+		if sessions, ok := s.signIn.(interface {
+			RevokeSession(context.Context, string) error
+		}); ok {
+			err = sessions.RevokeSession(ctx, email)
+		}
+	}
+	s.record(ctx, "user.disabled", email, coreaudit.Meta{"disabled": disabled}, err)
+	return updated, err
 }

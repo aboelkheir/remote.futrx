@@ -8,6 +8,7 @@ export interface UserDirectory {
   error: string | null;
   add: (email: string, role: UserRole, password?: string) => Promise<void>;
   remove: (email: string) => Promise<void>;
+  setDisabled: (email: string, disabled: boolean) => Promise<void>;
   setRole: (email: string, role: UserRole) => Promise<void>;
 }
 
@@ -63,5 +64,12 @@ export function useUserDirectory(enabled: boolean): UserDirectory {
     );
   }
 
-  return { users, loading, error, add, remove, setRole };
+  async function setDisabled(email: string, disabled: boolean) {
+    const updated = await userService.setDisabled(email, disabled);
+    setUsers(
+      (current) =>
+        current?.map((user) => (user.email === email ? updated : user)) ?? [],
+    );
+  }
+  return { users, loading, error, add, remove, setRole, setDisabled };
 }

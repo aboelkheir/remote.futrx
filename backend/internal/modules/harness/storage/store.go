@@ -5,6 +5,9 @@ package storage
 
 import (
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -210,4 +213,32 @@ func (s *Store) writeJSONLocked(name string, value any) error {
 		encoder.SetIndent("", "  ")
 		return encoder.Encode(value)
 	})
+}
+
+// GatewayCipher keeps the key out of the account document and its exports.
+func (s *Store) GatewayCipher(create bool) (cipher.AEAD, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	path := filepath.Join(s.dataDir, "gateway.key")
+	key, err := os.ReadFile(path)
+	if create && errors.Is(err, os.ErrNotExist) {
+		if err = os.MkdirAll(s.dataDir, corestorage.DirMode); err != nil {
+			return nil, err
+		}
+		key = make([]byte, 32)
+		if _, err = rand.Read(key); err != nil {
+			return nil, err
+		}
+		if err = corestorage.ReplaceFile(path, key, corestorage.FileMode); err != nil {
+			return nil, err
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCMWithRandomNonce(block)
 }

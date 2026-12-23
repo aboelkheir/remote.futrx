@@ -120,6 +120,7 @@ type AccountService struct {
 	// mutationMu serializes account changes, legacy run leases, isolated-run
 	// captures, and login completion. Provider validation, which may take
 	// seconds, runs under it.
+	loginMu    sync.Mutex
 	mutationMu sync.Mutex
 	// mu guards the fields below. It is held only briefly so snapshots stay
 	// responsive during validation.
@@ -135,6 +136,8 @@ type AccountService struct {
 // reconnects (empty for a new account), the label to save it under, and the
 // provider login running in its isolated location.
 type pendingAccountLogin struct {
+	started   time.Time
+	personal  *personalDevice
 	accountID string
 	label     string
 	login     AccountLogin
@@ -327,10 +330,16 @@ func (s *AccountService) saveImported(ctx context.Context, label, id, value stri
 			return coreaccess.ErrDenied
 		}
 		vendor, _, _ := strings.Cut(value, ":")
+		if strings.HasPrefix(value, "{") || strings.HasPrefix(value, "[") {
+			vendor = "ChatGPT"
+		}
 		digest := sha256.Sum256([]byte(actor.Email))
 		label = fmt.Sprintf("Personal %s · %x", vendor, digest[:8])
 	} else if err := RequireAccountManagement(ctx, s.authorizer); err != nil {
 		return err
+	}
+	if owners, ok := s.store.(*Ownership); ok && id != "" && owners.personal(s.config.Provider, id) {
+		return coreaccess.ErrDenied
 	}
 	raw, err := s.config.Import(strings.TrimSpace(value))
 	if err != nil {
@@ -459,18 +468,36 @@ func (s *AccountService) StartAccountLogin(ctx context.Context, label, accountID
 		return LoginSnapshot{}, ErrUnsupportedFlow
 	}
 	defer func() { s.recordAccount(ctx, "harness.account.login", accountID, resultErr) }()
-	if err := RequireAccountManagement(ctx, s.authorizer); err != nil {
-		return LoginSnapshot{}, err
+	s.loginMu.Lock()
+	defer s.loginMu.Unlock()
+	personal, _ := ctx.Value(personalDevice{}).(*personalDevice)
+	if personal == nil {
+		if err := RequireAccountManagement(ctx, s.authorizer); err != nil {
+			return LoginSnapshot{}, err
+		}
+	} else {
+		if accountID != "" || s.config.LoginMayWriteHost {
+			return LoginSnapshot{}, coreaccess.ErrDenied
+		}
+		s.mu.Lock()
+		pending := s.login
+		s.mu.Unlock()
+		if pending != nil && time.Since(pending.started) < 10*time.Minute && (pending.personal == nil || *pending.personal != *personal) {
+			return LoginSnapshot{}, ErrAccountLoginInProgress
+		}
 	}
 
 	label, err := normalizeLoginLabel(label, accountID)
 	if err != nil {
 		return LoginSnapshot{}, err
 	}
+	if owners, ok := s.store.(*Ownership); ok && accountID != "" && owners.personal(s.config.Provider, accountID) {
+		return LoginSnapshot{}, coreaccess.ErrDenied
+	}
 	if err := s.config.Login.Reset(ctx); err != nil {
 		return LoginSnapshot{}, err
 	}
-	pending, err := s.beginLogin(label, accountID)
+	pending, err := s.beginLogin(label, accountID, personal)
 	if err != nil {
 		return LoginSnapshot{}, err
 	}
@@ -487,7 +514,7 @@ func (s *AccountService) StartAccountLogin(ctx context.Context, label, accountID
 // holds the account, ErrAccountLoginInProgress while another login is pending
 // (unless ReplacePendingLogin lets it abort that one), ErrAccountNotFound for
 // an unknown accountID, or on a label collision.
-func (s *AccountService) beginLogin(label, accountID string) (*pendingAccountLogin, error) {
+func (s *AccountService) beginLogin(label, accountID string, personal *personalDevice) (*pendingAccountLogin, error) {
 	s.mutationMu.Lock()
 	defer s.mutationMu.Unlock()
 	s.mu.Lock()
@@ -518,7 +545,7 @@ func (s *AccountService) beginLogin(label, accountID string) (*pendingAccountLog
 	if err != nil {
 		return nil, fmt.Errorf("prepare %s login: %w", s.config.Label, err)
 	}
-	s.login = &pendingAccountLogin{accountID: accountID, label: label, login: login}
+	s.login = &pendingAccountLogin{started: time.Now(), personal: personal, accountID: accountID, label: label, login: login}
 	return s.login, nil
 }
 
@@ -589,6 +616,16 @@ func (s *AccountService) FinishLogin(exitErr error, output string) (bool, error)
 		if id, err = newAccountID(); err != nil {
 			return true, errors.New("could not create an account identifier")
 		}
+		if who := pending.personal; who != nil {
+			owners := s.store.(*Ownership)
+			reg, ok, err := owners.directory.Registration(ctx, who.email)
+			if err != nil || !ok || reg != who.added {
+				return true, coreaccess.ErrDenied
+			}
+			ctx = coreaccess.ContextWithActor(ctx, coreaccess.UserActor(who.email))
+			ctx = context.WithValue(ctx, personalImport{}, id)
+			activate = false
+		}
 		next.Accounts = append(next.Accounts, newAccountRecord(id, pending.label, validated))
 	} else {
 		saved, ok := next.Find(id)
@@ -612,6 +649,9 @@ func (s *AccountService) FinishLogin(exitErr error, output string) (bool, error)
 // ActivateAccount validates the saved account accountID and makes it the
 // host login.
 func (s *AccountService) ActivateAccount(ctx context.Context, accountID string) (resultErr error) {
+	if owners, ok := s.store.(*Ownership); ok && owners.personal(s.config.Provider, accountID) {
+		return coreaccess.ErrDenied
+	}
 	defer func() { s.recordAccount(ctx, "harness.account.activate", accountID, resultErr) }()
 	if err := RequireAccountManagement(ctx, s.authorizer); err != nil {
 		return err

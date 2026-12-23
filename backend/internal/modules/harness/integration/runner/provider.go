@@ -310,7 +310,11 @@ func (p *provider) importedCatalog(ctx context.Context, selected string) (servic
 		}
 		var caps service.Capabilities
 		var err error
-		if setupErr := p.probeAccount(ctx, item.ID, "catalog", func(l adapter.Login) { caps, err = p.harness.Capabilities(ctx, l) }); setupErr != nil {
+		if owners, ok := p.access.authorizer.(*auth.Ownership); ok && item.ModelProvider == "nvidia-team" && p.manifest.ID == service.ProviderOpenCode {
+			caps, _ = p.harness.Capabilities(ctx, adapter.Login{ModelProvider: item.ModelProvider})
+			caps.Models = owners.GatewayModels(ctx)
+			caps.Source = service.CapabilitySourceLive
+		} else if setupErr := p.probeAccount(ctx, item.ID, "catalog", func(l adapter.Login) { caps, err = p.harness.Capabilities(ctx, l) }); setupErr != nil {
 			err = setupErr
 		}
 		if err != nil || caps.Source != service.CapabilitySourceLive {
@@ -712,7 +716,7 @@ func (p *provider) prepare(ctx context.Context, t *turn) error {
 	}
 	if p.manifest.ID == service.ProviderOpenCode && t.run.ModelProvider == "nvidia-team" {
 		if owners, ok := p.access.authorizer.(*auth.Ownership); ok {
-			at.NvidiaGrant = owners.NvidiaGrant(ctx)
+			at.NvidiaGrant = owners.NvidiaGrant(ctx, t.run.Request.Model)
 		}
 	}
 	spec, err := p.harness.Launch(t.run, at)

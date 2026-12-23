@@ -1,3 +1,4 @@
+import { NvidiaPool } from "@/modules/users/ui/NvidiaPool.tsx";
 import { PersonalKey } from "@/modules/harnesses/ui/PersonalKey.tsx";
 import { useAuthContext } from "@/modules/auth/hooks/useAuthContext.ts";
 import { useSecuritySettings } from "@/modules/auth/hooks/useSecuritySettings.ts";
@@ -10,6 +11,7 @@ export function SecuritySettingsPage() {
   return (
     <div class="space-y-4">
       <SecuritySettings controller={security} />
+      <NvidiaPool personal />
       <PersonalKey onSaved={agentAuth.assignmentsSaved} />
     </div>
   );

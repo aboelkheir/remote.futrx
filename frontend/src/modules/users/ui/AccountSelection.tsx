@@ -11,6 +11,7 @@ export function AccountSelection({
   const open = editor.email === email;
   const accounts = data?.accounts ?? [];
   const owned = accounts.filter((a) => a.owner === email);
+  const visible = accounts.filter((a) => a.shared || a.owner === email);
   const providers = [...new Set(accounts.map((a) => a.provider))];
   const removing = owned.some(
     (a) => !keys.includes(a.provider + ":" + a.accountId),
@@ -29,8 +30,12 @@ export function AccountSelection({
           Harness accounts
         </button>
         <span class="truncate text-ink-300">
-          {owned.map((a) => a.provider + " · " + a.label).join(", ") ||
-            (data ? "None assigned" : "")}
+          {visible
+            .map(
+              (a) =>
+                a.provider + " · " + a.label + (a.shared ? " (shared)" : ""),
+            )
+            .join(", ") || (data ? "None assigned" : "")}
         </span>
       </div>
       {open && (
@@ -59,7 +64,11 @@ export function AccountSelection({
                   .map((account) => {
                     const key = provider + ":" + account.accountId;
                     const taken = account.owner && account.owner !== email;
-                    const disabled = !!taken || !!account.duplicate;
+                    const disabled =
+                      !!account.personal ||
+                      !!taken ||
+                      !!account.duplicate ||
+                      !!account.shared;
                     return (
                       <label
                         key={key}
@@ -67,7 +76,7 @@ export function AccountSelection({
                       >
                         <input
                           type="checkbox"
-                          checked={keys.includes(key)}
+                          checked={!!account.shared || keys.includes(key)}
                           disabled={disabled}
                           onChange={() => editor.toggle(key)}
                         />
@@ -79,7 +88,9 @@ export function AccountSelection({
                           >
                             {account.duplicate
                               ? "Duplicate login"
-                              : account.owner}
+                              : account.shared
+                                ? "Shared by default"
+                                : account.owner}
                           </span>
                         )}
                       </label>

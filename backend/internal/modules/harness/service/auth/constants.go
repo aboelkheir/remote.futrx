@@ -52,3 +52,7 @@ const PermissionAccountUse rbac.Key = "agents.account.use"
 const PermissionAccountsManage rbac.Key = "agents.accounts.manage"
 
 const nvidiaPoolID = "odoo-nvidia-pool"
+
+const defaultBase = "https://integrate.api.nvidia.com/v1"
+const defaultModel = "moonshotai/kimi-k3.1-pro"
+const defaultRoute = "kimi-k3.1-pro"

@@ -70,7 +70,9 @@ export function ModelPickerAccountMenu({
           <span class="min-w-0 flex-1">
             <span class="block text-xs text-ink-300">Account</span>
             <span class="block truncate text-[13px] font-medium text-ink-50">
-              {selectedAccount?.label || "Choose an account"}
+              {selectedAccount?.modelProvider === "nvidia-team"
+                ? "Client & personal APIs"
+                : selectedAccount?.label || "Choose an account"}
             </span>
           </span>
           <ChevronDown
@@ -98,7 +100,9 @@ export function ModelPickerAccountMenu({
             >
               <span class="min-w-0 flex-1">
                 <span class="block truncate text-[13px] font-medium">
-                  {account.label}
+                  {account.modelProvider === "nvidia-team"
+                    ? "Client & personal APIs"
+                    : account.label}
                 </span>
                 {account.email && account.email !== account.label && (
                   <span class="block truncate text-xs text-ink-300">

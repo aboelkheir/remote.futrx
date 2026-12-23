@@ -229,6 +229,9 @@ func (Accounts) AccessOnly(raw json.RawMessage, through time.Time) (json.RawMess
 	} else if (c.Type != "api" && c.Type != "api_key") || c.Key == "" || c.Refresh != "" {
 		return nil, false
 	}
+	if id == "nvidia-team" && c.Type == "api" {
+		c = credential{Type: "api", Key: "team-placeholder"}
+	}
 	data, err := json.Marshal(login{id: c})
 	return data, err == nil
 }

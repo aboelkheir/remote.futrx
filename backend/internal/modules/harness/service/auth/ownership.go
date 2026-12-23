@@ -24,6 +24,7 @@ import (
 // while holding its lock. A credential rotation leaves assignments intact.
 type Ownership struct {
 	*storage.Store
+	gateway   *NvidiaPool
 	policy    AccountAuthorizer
 	directory OwnerDirectory
 	audit     coreaudit.Recorder
@@ -46,6 +47,8 @@ type AccountOption struct {
 	AccountID string             `json:"accountId"`
 	Label     string             `json:"label"`
 	Owner     string             `json:"owner,omitempty"`
+	Shared    bool               `json:"shared,omitempty"`
+	Personal  bool               `json:"personal,omitempty"`
 	Duplicate bool               `json:"duplicate,omitempty"`
 }
 
@@ -57,7 +60,9 @@ type AccountAssignments struct {
 
 // accountUse lives until the runner has stopped the CLI and released its home.
 type accountUse struct {
+	email  string
 	token  string
+	route  string
 	ctx    context.Context
 	cancel context.CancelFunc
 }
@@ -134,6 +139,13 @@ func (o *Ownership) index(ctx context.Context, p service.ProviderID, set Account
 	for _, account := range set.Accounts {
 		key := coreaccess.ProviderAccountScope(string(p), account.ID).ID
 		option := AccountOption{Provider: p, AccountID: account.ID, Label: account.Label}
+		if p == service.ProviderOpenCode {
+			var login map[string]struct{ Type, Key string }
+			if json.Unmarshal(account.Credential, &login) == nil && len(login) == 1 {
+				team := login["nvidia-team"]
+				option.Shared = team.Type == "api" && team.Key != ""
+			}
+		}
 		id := identity(account.Credential)
 		for other, prior := range seen {
 			if !id.Same(prior) {
@@ -165,7 +177,7 @@ func (o *Ownership) index(ctx context.Context, p service.ProviderID, set Account
 	}
 	if id, ok := ctx.Value(personalImport{}).(string); ok {
 		actor, found := coreaccess.ActorFromContext(ctx)
-		if !found || actor.IsSystem() || actor.Email == "" || p != service.ProviderOpenCode {
+		if !found || actor.IsSystem() || actor.Email == "" {
 			return coreaccess.ErrDenied
 		}
 		key := coreaccess.ProviderAccountScope(string(p), id).ID
@@ -183,13 +195,20 @@ func (o *Ownership) index(ctx context.Context, p service.ProviderID, set Account
 		if err != nil {
 			return err
 		}
-		next.Entries[key] = harness.AccountOwner{Email: actor.Email, AddedAt: added, Scope: scope}
+		next.Entries[key] = harness.AccountOwner{Personal: true, Email: actor.Email, AddedAt: added, Scope: scope}
 	}
 	if !maps.Equal(options, o.options) || !maps.Equal(next.Entries, o.owners.Entries) {
 		next.Revision++
 	}
 	if err := o.SaveOwners(ctx, next, p, &set); err != nil {
 		return err
+	}
+	for key, uses := range o.active {
+		if o.options[key].Shared && (!options[key].Shared || options[key].Duplicate) {
+			for use := range uses {
+				use.cancel()
+			}
+		}
 	}
 	o.options = options
 	o.publish(next)
@@ -207,6 +226,13 @@ func (o *Ownership) publish(next harness.AccountOwners) {
 		}
 	}
 	o.owners = next
+}
+
+// personal reports whether host-side management must leave this login isolated.
+func (o *Ownership) personal(p service.ProviderID, id string) bool {
+	o.mu.RLock()
+	defer o.mu.RUnlock()
+	return o.owners.Entries[coreaccess.ProviderAccountScope(string(p), id).ID].Personal
 }
 
 // Require enforces normal permissions and the one-owner rule, including
@@ -227,27 +253,43 @@ func (o *Ownership) Require(ctx context.Context, check coreaccess.Check) error {
 	}
 	o.mu.RLock()
 	defer o.mu.RUnlock()
-	return o.check(ctx, actor.Email, check.Scope.ID)
+	_, err := o.check(ctx, actor.Email, check.Scope.ID)
+	return err
 }
 
-// check requires an explicit grant to the caller's current registration.
-func (o *Ownership) check(ctx context.Context, email, key string) error {
-	if email == "" || strings.HasSuffix(key, ":default") {
-		return coreaccess.ErrDenied
-	}
-	owner := o.owners.Entries[key]
+// check preserves existing homes and isolates new team users by registration.
+func (o *Ownership) check(ctx context.Context, email, key string) (string, error) {
 	option, exists := o.options[key]
-	if !exists || option.Duplicate || owner.Email != email || owner.Scope == "" {
-		return coreaccess.ErrDenied
+	if email == "" || strings.HasSuffix(key, ":default") || !exists || option.Duplicate {
+		return "", coreaccess.ErrDenied
 	}
 	added, ok, err := o.directory.Registration(ctx, email)
 	if err != nil {
-		return err
+		return "", err
 	}
-	if !ok || owner.AddedAt != added {
-		return coreaccess.ErrDenied
+	if !ok {
+		return "", coreaccess.ErrDenied
 	}
-	return nil
+	owner := o.owners.Entries[key]
+	if owner.Email == email && owner.AddedAt == added && owner.Scope != "" {
+		return owner.Scope, nil
+	}
+	if owner.Personal && owner.Recipients != "" {
+		var recipients map[string]int64
+		if json.Unmarshal([]byte(owner.Recipients), &recipients) == nil {
+			stamp, found := recipients[email]
+			if found && stamp == added {
+				created, exists, err := o.directory.Registration(ctx, owner.Email)
+				if err == nil && exists && created == owner.AddedAt {
+					return fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s:%s:%d", owner.Scope, email, added)))), nil
+				}
+			}
+		}
+	}
+	if option.Shared {
+		return fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s:%d", email, added)))), nil
+	}
+	return "", coreaccess.ErrDenied
 }
 
 // Assignments returns labels and current owners only to account managers.
@@ -265,7 +307,10 @@ func (o *Ownership) snapshot() AccountAssignments {
 	result := AccountAssignments{Revision: o.owners.Revision, Accounts: make([]AccountOption, 0, len(o.options))}
 	for _, key := range slices.Sorted(maps.Keys(o.options)) {
 		item := o.options[key]
-		item.Owner = o.owners.Entries[key].Email
+		if !item.Shared {
+			item.Owner = o.owners.Entries[key].Email
+			item.Personal = o.owners.Entries[key].Personal
+		}
 		result.Accounts = append(result.Accounts, item)
 	}
 	return result
@@ -297,13 +342,18 @@ func (o *Ownership) Assign(ctx context.Context, email string, revision uint64, s
 			return AccountAssignments{}, ErrAccountNotFound
 		}
 		owner := o.owners.Entries[key]
-		if item.Duplicate || (owner.Email != "" && owner.Email != email) {
+		if (owner.Personal && owner.AddedAt != added) || item.Shared || item.Duplicate || (owner.Email != "" && owner.Email != email) {
 			return AccountAssignments{}, ErrAssignmentConflict
 		}
 		if owner.Email == "" && len(o.active[key]) != 0 {
 			return AccountAssignments{}, ErrAssignmentBusy
 		}
 		wanted[key] = true
+	}
+	for key, owner := range o.owners.Entries {
+		if owner.Email == email && owner.AddedAt == added && o.options[key].Shared {
+			wanted[key] = true
+		}
 	}
 	return o.replace(ctx, email, added, wanted)
 }
@@ -312,7 +362,17 @@ func (o *Ownership) Assign(ctx context.Context, email string, revision uint64, s
 func (o *Ownership) RemoveUserAccounts(ctx context.Context, email string) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	_, err := o.replace(ctx, coreaccess.NormalizeEmail(email), 0, nil)
+	email = coreaccess.NormalizeEmail(email)
+	_, err := o.replace(ctx, email, 0, nil)
+	if err == nil {
+		for _, uses := range o.active {
+			for use := range uses {
+				if use.email == email {
+					use.cancel()
+				}
+			}
+		}
+	}
 	return err
 }
 
@@ -322,7 +382,7 @@ func (o *Ownership) replace(ctx context.Context, email string, added int64, want
 	next.Entries = maps.Clone(next.Entries)
 	var changed []string
 	for key, owner := range next.Entries {
-		if owner.Email == email && email != "" && !wanted[key] {
+		if !owner.Personal && owner.Email == email && email != "" && !wanted[key] {
 			delete(next.Entries, key)
 			changed = append(changed, key)
 		}
@@ -391,11 +451,12 @@ func (o *Ownership) BeginUse(ctx context.Context, p service.ProviderID, id strin
 	key := coreaccess.ProviderAccountScope(string(p), id).ID
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if err := o.check(ctx, actor.Email, key); err != nil {
+	scope, err := o.check(ctx, actor.Email, key)
+	if err != nil {
 		return ctx, "", nil, err
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	use := &accountUse{cancel: cancel, ctx: ctx}
+	use := &accountUse{email: actor.Email, cancel: cancel, ctx: ctx}
 	ctx = context.WithValue(ctx, turnGrant{}, use)
 	if o.active[key] == nil {
 		o.active[key] = make(map[*accountUse]struct{})
@@ -410,33 +471,40 @@ func (o *Ownership) BeginUse(ctx context.Context, p service.ProviderID, id strin
 			delete(o.active, key)
 		}
 	})
-	return ctx, o.owners.Entries[key].Scope, end, nil
+	return ctx, scope, end, nil
 }
 
 // NvidiaGrant issues a short-lived capability only after the runner selects a team login.
-func (o *Ownership) NvidiaGrant(ctx context.Context) string {
+func (o *Ownership) NvidiaGrant(ctx context.Context, models ...string) string {
 	use, _ := ctx.Value(turnGrant{}).(*accountUse)
 	if use == nil {
 		return ""
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	use.route = defaultRoute
+	if len(models) > 0 && models[0] != "" {
+		use.route = strings.TrimPrefix(models[0], "nvidia-team/")
+	}
 	use.token = rand.Text()
 	return use.token
 }
 
-// hasNvidiaGrant rejects expired, revoked or completed turns.
-func (o *Ownership) hasNvidiaGrant(token string) bool {
+// gatewayGrant rejects expired, revoked or completed turns.
+func (o *Ownership) gatewayGrant(token string) (string, string) {
+	if token == "" {
+		return "", ""
+	}
 	o.mu.RLock()
 	defer o.mu.RUnlock()
 	for _, group := range o.active {
 		for use := range group {
 			if use.token == token && use.ctx.Err() == nil {
-				return true
+				return use.email, use.route
 			}
 		}
 	}
-	return false
+	return "", ""
 }
 
 // Revision lets clients refresh dormant harnesses when a grant changes.
@@ -450,4 +518,57 @@ func (o *Ownership) Revision() uint64 {
 func (o *Ownership) CacheScope(ctx context.Context) string {
 	actor, _ := coreaccess.ActorFromContext(ctx)
 	return fmt.Sprintf("%s:%d", actor.Name(), o.Revision())
+}
+
+// GatewayModels refreshes key-specific catalogs in parallel, keeping prior results on temporary failures.
+func (o *Ownership) GatewayModels(ctx context.Context) []service.ModelCapability {
+	actor, ok := coreaccess.ActorFromContext(ctx)
+	p := o.gateway
+	if !ok || p == nil {
+		return nil
+	}
+	rows, err := p.visible(ctx, actor.Email)
+	if err != nil {
+		return nil
+	}
+	done := make(chan struct{}, len(rows))
+	sem := make(chan struct{}, 5)
+	for i := range rows {
+		go func() {
+			defer func() { done <- struct{}{} }()
+			select {
+			case sem <- struct{}{}:
+			case <-ctx.Done():
+				return
+			}
+			defer func() { <-sem }()
+			e := rows[i].entry
+			if ids, err := p.discover(ctx, e); err == nil {
+				p.mu.Lock()
+				p.catalog[cacheKey(e)] = ids
+				p.mu.Unlock()
+			}
+		}()
+	}
+	for range rows {
+		<-done
+	}
+	var models []service.ModelCapability
+	seen := map[string]bool{}
+	for _, row := range rows {
+		e := row.entry
+		for _, model := range p.models(e) {
+			id := e.route(row.source, model)
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			label := row.source + " · " + e.Provider + " · " + model
+			if row.source == "Shared with me" {
+				label += " · " + e.Owner
+			}
+			models = append(models, service.ModelCapability{ID: "nvidia-team/" + id, Label: label})
+		}
+	}
+	return models
 }

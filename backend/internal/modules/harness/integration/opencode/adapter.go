@@ -24,7 +24,7 @@ type Adapter struct {
 // Manifest keeps sessions with the project and the current account assignment.
 func (Adapter) Manifest() adapter.Manifest {
 	method := nativeauth.Method("opencode", "https://opencode.ai/docs/providers/",
-		"Use `nvidia-team:unique-user-label` for the shared Kimi K3.1 Pro pool, or `nvidia:API_KEY` for a personal key. Enter `provider:key` or paste one API key or OpenAI OAuth entry from `opencode auth export` (a one-item array) or the legacy `auth.json`. Use a dedicated login so only Remote renews it.")
+		"Use `nvidia-team:team` once for client and personal API connections. Manage keys in Users or Security. Enter `provider:key` or paste one API key or OpenAI OAuth entry from `opencode auth export` (a one-item array) or the legacy `auth.json`. Use a dedicated login so only Remote renews it.")
 	method.Credentials.Env = []string{"OPENCODE_DISABLE_AUTOUPDATE=1", "OPENCODE_DISABLE_PROJECT_CONFIG=1"}
 	return adapter.Manifest{
 		ID:     service.ProviderOpenCode,
@@ -81,6 +81,7 @@ func (a Adapter) Launch(run adapter.Run, at adapter.LaunchContext) (adapter.Laun
 	}
 	config := `{"enabled_providers":["` + run.ModelProvider + `"]}`
 	if run.ModelProvider == "nvidia" || run.ModelProvider == "nvidia-team" {
+		model := "kimi-k3.1-pro"
 		settings := map[string]any{"baseURL": "https://integrate.api.nvidia.com/v1"}
 		provider := map[string]any{
 			"package": "@opencode/ai/providers/openai-compatible", "settings": settings,
@@ -90,11 +91,18 @@ func (a Adapter) Launch(run adapter.Run, at adapter.LaunchContext) (adapter.Laun
 			if at.NvidiaGrant == "" || !strings.HasPrefix(a.baseURL, "https://") {
 				return adapter.LaunchSpec{}, adapter.ErrNotSignedIn
 			}
+			if run.Request.Model != "" {
+				model = strings.TrimPrefix(run.Request.Model, "nvidia-team/")
+			}
+			if model != "kimi-k3.1-pro" && (!strings.HasPrefix(model, "ai-") || len(model) != 27 || strings.ContainsAny(model, "./{} ")) {
+				return adapter.LaunchSpec{}, adapter.ErrInvalidInput
+			}
+			provider["models"] = map[string]any{model: map[string]string{"modelID": model}}
 			settings["baseURL"] = strings.TrimRight(a.baseURL, "/") + "/inference/nvidia/v1"
-			provider["headers"] = map[string]string{"X-Remote-Grant": at.NvidiaGrant}
+			provider["headers"] = map[string]string{"X-Remote-Grant": at.NvidiaGrant, "X-Remote-Client": "opencode"}
 		}
 		raw, err := json.Marshal(map[string]any{
-			"enabled_providers": []string{run.ModelProvider}, "model": run.ModelProvider + "/kimi-k3.1-pro",
+			"enabled_providers": []string{run.ModelProvider}, "model": run.ModelProvider + "/" + model,
 			"providers": map[string]any{run.ModelProvider: provider},
 		})
 		if err != nil {
@@ -137,7 +145,12 @@ func (Adapter) Capabilities(ctx context.Context, login adapter.Login) (service.C
 		Modes:       service.ProviderModes(true),
 		DefaultMode: service.RunModeDefault}
 	if login.ModelProvider == "nvidia" || login.ModelProvider == "nvidia-team" {
-		caps.Models = []service.ModelCapability{{ID: login.ModelProvider + "/kimi-k3.1-pro", Label: "Kimi K3.1 Pro · NVIDIA"}}
+		caps.Source = service.CapabilitySourceLive
+		label := "Kimi K3.1 Pro · NVIDIA"
+		if login.ModelProvider == "nvidia-team" {
+			label = "Client · NVIDIA · Kimi K3.1 Pro"
+		}
+		caps.Models = []service.ModelCapability{{ID: login.ModelProvider + "/kimi-k3.1-pro", Label: label}}
 		return caps, nil
 	}
 	var models []service.ModelCapability
