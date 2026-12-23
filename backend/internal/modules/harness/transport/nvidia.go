@@ -83,7 +83,14 @@ func (n NvidiaRoutes) edit(w http.ResponseWriter, r *http.Request) {
 
 // complete retries only before forwarding the first byte of the selected model.
 func (n NvidiaRoutes) complete(w http.ResponseWriter, r *http.Request) {
-	if !n.Pool.GrantActive(r.Header.Get("X-Remote-Grant")) {
+	grant := r.Header.Get("X-Remote-Grant")
+	if grant == "" {
+		if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
+			grant = token
+			r.Header.Set("X-Remote-Client", "cline")
+		}
+	}
+	if !n.Pool.GrantActive(grant) {
 		coretransport.SendErr(w, 403, "active model grant required")
 		return
 	}
@@ -94,7 +101,7 @@ func (n NvidiaRoutes) complete(w http.ResponseWriter, r *http.Request) {
 		coretransport.SendErr(w, 400, "invalid request")
 		return
 	}
-	keys, err := n.Pool.Targets(r.Context(), r.Header.Get("X-Remote-Grant"), route)
+	keys, err := n.Pool.Targets(r.Context(), grant, route)
 	if err != nil {
 		coretransport.SendErr(w, 403, "active model grant required")
 		return
@@ -215,7 +222,7 @@ func (n NvidiaRoutes) complete(w http.ResponseWriter, r *http.Request) {
 func modelError(w http.ResponseWriter, r *http.Request, status int, message string) {
 	// OpenCode retries 408, 429 and 5xx indefinitely. Only the gateway
 	// should decide whether a turn may be replayed on another key.
-	if r.Header.Get("X-Remote-Client") == "opencode" && (status == 408 || status == 429 || status >= 500) {
+	if client := r.Header.Get("X-Remote-Client"); (client == "opencode" || client == "cline") && (status == 408 || status == 429 || status >= 500) {
 		status = http.StatusBadRequest
 	}
 	coretransport.SendJSON(w, status, map[string]any{"error": map[string]string{"message": message}})

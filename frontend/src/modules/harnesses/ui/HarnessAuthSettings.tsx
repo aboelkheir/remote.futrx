@@ -76,7 +76,22 @@ export function HarnessAuthSettingsList({
 
   const builtIn = harnessAuthRegistryService
     .unpairedProviders(providers)
-    .map((entry) => <AgentAuthSettings key={entry.provider} entry={entry} />);
+    .map((entry) =>
+      entry.provider === "cline" ? (
+        <section
+          key="cline"
+          class="rounded-lg border border-line bg-surface p-4"
+        >
+          <h2 class="font-semibold">Cline</h2>
+          <p class="text-sm text-ink-300">
+            Add NVIDIA keys in My connections or Team providers. Select Cline
+            and a model in chat.
+          </p>
+        </section>
+      ) : (
+        <AgentAuthSettings key={entry.provider} entry={entry} />
+      ),
+    );
 
   if (gateOnly) {
     return <div class="space-y-3">{builtIn}</div>;

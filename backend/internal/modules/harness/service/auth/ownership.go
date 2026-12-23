@@ -139,6 +139,9 @@ func (o *Ownership) index(ctx context.Context, p service.ProviderID, set Account
 	for _, account := range set.Accounts {
 		key := coreaccess.ProviderAccountScope(string(p), account.ID).ID
 		option := AccountOption{Provider: p, AccountID: account.ID, Label: account.Label}
+		if p == service.ProviderCline {
+			option.Shared = true
+		}
 		if p == service.ProviderOpenCode {
 			var login map[string]struct{ Type, Key string }
 			if json.Unmarshal(account.Credential, &login) == nil && len(login) == 1 {

@@ -42,6 +42,7 @@ const (
 	ProviderClaude      ProviderID = "claude"
 	ProviderCodex       ProviderID = "codex"
 	ProviderKimi        ProviderID = "kimi"
+	ProviderCline       ProviderID = "cline"
 	ProviderOpenCode    ProviderID = "opencode"
 	ProviderPi          ProviderID = "pi"
 	ProviderDeepSeek    ProviderID = "deepseek"

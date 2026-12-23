@@ -189,7 +189,9 @@ func NewImportBinding(id service.ProviderID, s *AccountService) Binding {
 		s = &AccountService{}
 	} else {
 		b.accounts = s
-		b.setAPIKeyAccount = s.importAccount
+		if id != service.ProviderCline {
+			b.setAPIKeyAccount = s.importAccount
+		}
 	}
 	b.authenticated = func() bool {
 		s.mu.Lock()
@@ -309,6 +311,9 @@ func (b Binding) ActivateAccount(ctx context.Context, accountID string) error {
 // DeleteAccount removes saved account accountID. It returns ErrUnsupportedFlow
 // when the binding has no saved accounts.
 func (b Binding) DeleteAccount(ctx context.Context, accountID string) error {
+	if b.id == service.ProviderCline {
+		return ErrUnsupportedFlow
+	}
 	if b.accounts == nil {
 		return ErrUnsupportedFlow
 	}

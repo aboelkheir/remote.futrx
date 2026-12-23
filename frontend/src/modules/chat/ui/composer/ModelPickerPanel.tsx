@@ -102,7 +102,7 @@ export function ModelPickerPanel({
   const [source, setSource] = useState("");
   const gateway =
     view.kind === "provider" &&
-    view.provider === "opencode" &&
+    (view.provider === "opencode" || view.provider === "cline") &&
     accountsForProvider(authProviders, view.provider)?.items.find(
       (a) => a.id === accountFor(view.provider),
     )?.modelProvider === "nvidia-team";

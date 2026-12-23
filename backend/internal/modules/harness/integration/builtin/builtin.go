@@ -8,6 +8,7 @@ import (
 	coreconfig "github.com/futrx-com/remote.futrx.com/internal/core/config"
 	"github.com/futrx-com/remote.futrx.com/internal/modules/harness/integration/antigravity"
 	"github.com/futrx-com/remote.futrx.com/internal/modules/harness/integration/claude"
+	"github.com/futrx-com/remote.futrx.com/internal/modules/harness/integration/cline"
 	"github.com/futrx-com/remote.futrx.com/internal/modules/harness/integration/codex"
 	"github.com/futrx-com/remote.futrx.com/internal/modules/harness/integration/deepseek"
 	"github.com/futrx-com/remote.futrx.com/internal/modules/harness/integration/kimi"
@@ -34,6 +35,7 @@ func CLIs() []CLI {
 	clis := []CLI{
 		{Package: "claude", NewFactory: claude.NewFactory},
 		{Package: "codex", NewFactory: codex.NewFactory},
+		{Package: "cline", NewFactory: cline.NewFactory},
 		{Package: "kimi", NewFactory: kimi.NewFactory},
 		{Package: "opencode", NewFactory: opencode.NewFactory},
 		{Package: "deepseek", NewFactory: deepseek.NewFactory},
