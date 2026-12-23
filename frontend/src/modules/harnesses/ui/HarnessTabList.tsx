@@ -3,7 +3,7 @@ import { useRef } from "preact/hooks";
 export interface HarnessTab<T extends string> {
   id: T;
   label: string;
-  count: number;
+  count?: number;
 }
 
 /** The tab ids a panel names in `id` and `aria-labelledby`. */
@@ -78,13 +78,17 @@ export function HarnessTabList<T extends string>({
             }`}
           >
             {tab.label}
-            <span
-              class={`hidden sm:block rounded-full px-1.5 text-[11px] leading-[18px] tabular-nums ${
-                active ? "bg-tint-active text-ink-100" : "bg-tint text-ink-400"
-              }`}
-            >
-              {tab.count}
-            </span>
+            {tab.count !== undefined && (
+              <span
+                class={`hidden sm:block rounded-full px-1.5 text-[11px] leading-[18px] tabular-nums ${
+                  active
+                    ? "bg-tint-active text-ink-100"
+                    : "bg-tint text-ink-400"
+                }`}
+              >
+                {tab.count}
+              </span>
+            )}
           </button>
         );
       })}

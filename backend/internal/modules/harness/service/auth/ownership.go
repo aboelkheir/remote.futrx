@@ -563,7 +563,11 @@ func (o *Ownership) GatewayModels(ctx context.Context) []service.ModelCapability
 				continue
 			}
 			seen[id] = true
-			label := row.source + " · " + e.Provider + " · " + model
+			source := row.source
+			if source == "Client" {
+				source = "Team"
+			}
+			label := source + " · " + e.Provider + " · " + model
 			if row.source == "Shared with me" {
 				label += " · " + e.Owner
 			}

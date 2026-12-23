@@ -71,7 +71,7 @@ export function ModelPickerAccountMenu({
             <span class="block text-xs text-ink-300">Account</span>
             <span class="block truncate text-[13px] font-medium text-ink-50">
               {selectedAccount?.modelProvider === "nvidia-team"
-                ? "Client & personal APIs"
+                ? "API providers"
                 : selectedAccount?.label || "Choose an account"}
             </span>
           </span>
@@ -101,7 +101,7 @@ export function ModelPickerAccountMenu({
               <span class="min-w-0 flex-1">
                 <span class="block truncate text-[13px] font-medium">
                   {account.modelProvider === "nvidia-team"
-                    ? "Client & personal APIs"
+                    ? "API providers"
                     : account.label}
                 </span>
                 {account.email && account.email !== account.label && (

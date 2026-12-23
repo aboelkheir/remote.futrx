@@ -45,9 +45,13 @@ export const GLOBAL_SETTINGS_TABS: Array<{
   {
     id: "harnesses",
     label: "Harnesses",
-    description: "Configure harness access and authentication.",
+    description: "Connect your AI accounts and configure API providers.",
     features: [
       "Harness authentication",
+      "API providers",
+      "NVIDIA",
+      "Voice transcription",
+      "Personal sign-ins",
       "Provider accounts",
       "API key",
       "Switch account",
@@ -76,12 +80,14 @@ export const GLOBAL_SETTINGS_TABS: Array<{
     label: "Users",
     description: "Control who can access this server.",
     features: [
-      "Google sign-in for users",
+      "Create user",
+      "Edit user",
       "Add and remove users",
       "Change role",
       "Default role",
     ],
     Icon: Users,
+    adminOnly: true,
   },
   {
     id: "permissions",
@@ -109,6 +115,7 @@ export const GLOBAL_SETTINGS_TABS: Array<{
       "Manage two-factor authentication, sessions, and sign-in history.",
     features: [
       "Two-factor authentication (2FA)",
+      "Google sign-in for users",
       "Authenticator app",
       "Recovery codes",
       "Alert on depleted recovery codes",

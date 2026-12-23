@@ -24,10 +24,10 @@ export function AccountSelection({
           class="shrink-0 text-accent-blue hover:underline disabled:opacity-60"
           disabled={busy}
           aria-expanded={open}
-          aria-label={`Harness accounts for ${email}`}
+          aria-label={`AI accounts for ${email}`}
           onClick={() => editor.edit(open ? "" : email)}
         >
-          Harness accounts
+          {open ? "Close AI assignments" : "Assign AI accounts"}
         </button>
         <span class="truncate text-ink-300">
           {visible
@@ -35,7 +35,8 @@ export function AccountSelection({
               (a) =>
                 a.provider + " · " + a.label + (a.shared ? " (shared)" : ""),
             )
-            .join(", ") || (data ? "None assigned" : "")}
+            .join(", ") ||
+            (data ? "None assigned" : editor.error || "Loading…")}
         </span>
       </div>
       {open && (

@@ -11,10 +11,15 @@ import type { User, UserRole } from "@/modules/users/models/user.ts";
 import { DEFAULT_USER_ROLE } from "@/modules/users/constants/user-roles.ts";
 import { useConfirm } from "@/core/hooks/useConfirm.ts";
 import { Modal } from "@/core/ui/Modal.tsx";
-import { AlertCircle, Check, Loader, Plus, X } from "@/core/ui/icons.tsx";
+import {
+  AlertCircle,
+  Check,
+  ChevronRight,
+  Loader,
+  Plus,
+  X,
+} from "@/core/ui/icons.tsx";
 import { RoleSelect } from "@/modules/users/ui/RoleSelect.tsx";
-
-import { RemoveButton } from "@/core/ui/RemoveButton.tsx";
 
 interface UsersPanelProps {
   currentEmail: string;
@@ -358,7 +363,8 @@ function UserList({
   onUnbindRole: (email: string, roleId: string) => Promise<void>;
 }) {
   const { boundCustomRoles } = useRoleChoice();
-  const assignments = useHarnessAssignments(users);
+  const [selected, setSelected] = useState("");
+  const user = users.find((item) => item.email === selected);
 
   if (loading) {
     return (
@@ -375,31 +381,78 @@ function UserList({
     );
   }
   return (
-    <div class="space-y-2">
-      {users.map((u) => (
-        <div
-          key={u.email}
-          class="rounded-md border border-line bg-tint px-3 py-2 space-y-1"
-        >
-          <UserRow
-            user={u}
-            isSelf={u.email === currentEmail.toLowerCase()}
-            customRoles={customRoles}
-            boundRoles={boundCustomRoles(bindings, customRoles, u.email)}
-            onRemove={() => onRemove(u.email)}
-            onDisabled={() => onDisabled(u.email, !u.disabled)}
-            onSetRole={(r) => onSetRole(u.email, r)}
-            onBindRole={(roleId) => onBindRole(u.email, roleId)}
-            onUnbindRole={(roleId) => onUnbindRole(u.email, roleId)}
-          />
-          <AccountSelection email={u.email} editor={assignments} />
-        </div>
-      ))}
+    <div class="divide-y divide-line">
+      {users.map((item) => {
+        const roles = boundCustomRoles(bindings, customRoles, item.email).map(
+          (role) => role.name,
+        );
+        if (item.role === "admin") roles.unshift("Admin");
+        return (
+          <button
+            key={item.email}
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => setSelected(item.email)}
+            class="w-full flex items-center gap-3 rounded-lg px-3 py-3 text-left hover:bg-tint-strong focus-visible:outline-accent-blue"
+          >
+            <span
+              aria-hidden="true"
+              class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-tint-strong font-semibold text-sm uppercase"
+            >
+              {item.email[0]}
+            </span>
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-sm font-medium text-ink-50">
+                {displayUser(item.email)}
+                {item.email === currentEmail.toLowerCase() ? " (you)" : ""}
+              </span>
+              <span class="block truncate text-xs text-ink-300 mt-0.5">
+                {roles.join(", ") || "Member"}
+              </span>
+            </span>
+            <span
+              class={
+                item.disabled
+                  ? "text-xs text-accent-yellow"
+                  : "text-xs text-accent-green"
+              }
+            >
+              {item.disabled ? "Disabled" : "Active"}
+            </span>
+            <ChevronRight class="w-4 h-4 text-ink-300" />
+          </button>
+        );
+      })}
+      {user && (
+        <UserDetails
+          key={user.email}
+          user={user}
+          onClose={() => setSelected("")}
+          isSelf={user.email === currentEmail.toLowerCase()}
+          customRoles={customRoles}
+          boundRoles={boundCustomRoles(bindings, customRoles, user.email)}
+          onRemove={async () => {
+            await onRemove(user.email);
+            setSelected("");
+          }}
+          onDisabled={() => onDisabled(user.email, !user.disabled)}
+          onSetRole={(role) => onSetRole(user.email, role)}
+          onBindRole={(id) => onBindRole(user.email, id)}
+          onUnbindRole={(id) => onUnbindRole(user.email, id)}
+        />
+      )}
     </div>
   );
 }
 
-function UserRow({
+function displayUser(email: string) {
+  return email.endsWith("@local.invalid")
+    ? email.slice(0, -"@local.invalid".length)
+    : email;
+}
+
+function UserDetails({
+  onClose,
   user,
   isSelf,
   customRoles,
@@ -410,6 +463,7 @@ function UserRow({
   onBindRole,
   onUnbindRole,
 }: {
+  onClose: () => void;
   user: User;
   isSelf: boolean;
   customRoles: RbacRole[];
@@ -421,6 +475,7 @@ function UserRow({
   onUnbindRole: (roleId: string) => Promise<void>;
 }) {
   const { appliesMemberRole } = useRoleChoice();
+  const assignments = useHarnessAssignments([user]);
 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -460,54 +515,64 @@ function UserRow({
   };
 
   return (
-    <div>
-      <div class="flex flex-wrap items-center gap-2 min-w-0">
-        <span class="text-[12.5px] text-ink-50 truncate" title={user.email}>
-          {user.email.endsWith("@local.invalid")
-            ? user.email.slice(0, -"@local.invalid".length)
-            : user.email}
-        </span>
-        {user.disabled && (
-          <span class="text-xs text-accent-yellow">Disabled</span>
-        )}
-        {user.role === "admin" && (
-          <span class="inline-flex items-center h-5 px-1.5 rounded text-[11px] font-medium text-accent-blue bg-accent-blue/[0.14]">
-            admin
+    <Modal
+      open
+      titleId="user-details-title"
+      title="Edit user"
+      subtitle={displayUser(user.email)}
+      busy={busy || assignments.busy}
+      onClose={onClose}
+    >
+      <div class="space-y-4 text-sm">
+        <div class="flex flex-wrap gap-2 items-center">
+          <span class="text-ink-300">
+            {user.email.endsWith("@local.invalid")
+              ? "Local account"
+              : "Email account"}
           </span>
-        )}
-        {isMember && (
-          <span
-            class="inline-flex items-center h-5 px-1.5 rounded text-[11px] font-medium text-ink-100 bg-tint-strong"
-            title="Default role for users without another role"
-          >
-            member
-          </span>
-        )}
-        {boundRoles.map((role) => (
-          <span
-            key={role.id}
-            class="inline-flex items-center h-5 pl-1.5 pr-0.5 rounded text-[11px] font-medium text-accent-blue bg-accent-blue/[0.14]"
-            title={role.description || role.name}
-          >
-            {role.name}
-            <button
-              type="button"
-              onClick={() => run(() => onUnbindRole(role.id))}
-              disabled={busy}
-              class="ml-0.5 h-4 w-4 grid place-items-center rounded hover:bg-tint-strong disabled:opacity-50"
-              aria-label={`Unbind ${role.name} from ${user.email}`}
-              title="Unbind role"
+          {user.disabled && (
+            <span class="text-xs text-accent-yellow">Disabled</span>
+          )}
+          {user.role === "admin" && (
+            <span class="inline-flex items-center h-5 px-1.5 rounded text-[11px] font-medium text-accent-blue bg-accent-blue/[0.14]">
+              admin
+            </span>
+          )}
+          {isMember && (
+            <span
+              class="inline-flex items-center h-5 px-1.5 rounded text-[11px] font-medium text-ink-100 bg-tint-strong"
+              title="Default role for users without another role"
             >
-              <X class="w-3 h-3" />
-            </button>
-          </span>
-        ))}
-        {isSelf && (
-          <span class="inline-flex items-center h-5 px-1.5 rounded text-[11px] text-accent-green bg-accent-green/[0.10]">
-            <Check class="w-3 h-3 mr-1" /> you
-          </span>
-        )}
-        <div class="ml-auto flex items-center gap-1">
+              member
+            </span>
+          )}
+          {boundRoles.map((role) => (
+            <span
+              key={role.id}
+              class="inline-flex items-center h-5 pl-1.5 pr-0.5 rounded text-[11px] font-medium text-accent-blue bg-accent-blue/[0.14]"
+              title={role.description || role.name}
+            >
+              {role.name}
+              <button
+                type="button"
+                onClick={() => run(() => onUnbindRole(role.id))}
+                disabled={busy}
+                class="ml-0.5 h-4 w-4 grid place-items-center rounded hover:bg-tint-strong disabled:opacity-50"
+                aria-label={`Unbind ${role.name} from ${user.email}`}
+                title="Unbind role"
+              >
+                <X class="w-3 h-3" />
+              </button>
+            </span>
+          ))}
+          {isSelf && (
+            <span class="inline-flex items-center h-5 px-1.5 rounded text-[11px] text-accent-green bg-accent-green/[0.10]">
+              <Check class="w-3 h-3 mr-1" /> you
+            </span>
+          )}
+        </div>
+        <div class="flex gap-3 items-center justify-between">
+          <span>Role</span>
           <RoleSelect
             value={
               user.role !== "admin" && boundRoles.length > 0
@@ -523,24 +588,46 @@ function UserRow({
             wrapperClass="w-auto"
             class="h-7 px-1.5 rounded border border-line bg-inset text-[11.5px] text-ink-50 focus:outline-none focus:border-accent-blue/50 disabled:opacity-50"
           />
+        </div>
+        <div class="border-t border-line pt-4">
+          <AccountSelection email={user.email} editor={assignments} />
+        </div>
+        {err && (
+          <p role="alert" class="text-accent-red">
+            {err}
+          </p>
+        )}
+        <div class="flex flex-wrap items-center gap-2 border-t border-line pt-4">
           {!isSelf && user.role !== "admin" && (
             <button
+              type="button"
               class="btn btn-sm"
               disabled={busy}
               onClick={() => run(onDisabled)}
             >
-              {user.disabled ? "Enable" : "Disable"}
+              {user.disabled ? "Enable user" : "Disable user"}
             </button>
           )}
-          <RemoveButton
-            onClick={() => run(onRemove)}
-            disabled={busy}
-            label={`Remove ${user.email}`}
-            title="Remove user"
-          />
+          {!isSelf && (
+            <button
+              type="button"
+              class="btn btn-sm text-accent-red"
+              disabled={busy}
+              onClick={() => run(onRemove)}
+            >
+              Remove user
+            </button>
+          )}
+          <button
+            type="button"
+            class="btn btn-primary btn-sm ml-auto"
+            disabled={busy || assignments.busy}
+            onClick={onClose}
+          >
+            Done
+          </button>
         </div>
       </div>
-      {err && <div class="text-[11.5px] text-accent-red">{err}</div>}
-    </div>
+    </Modal>
   );
 }
