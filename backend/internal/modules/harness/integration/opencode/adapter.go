@@ -24,7 +24,7 @@ type Adapter struct {
 // Manifest keeps sessions with the project and the current account assignment.
 func (Adapter) Manifest() adapter.Manifest {
 	method := nativeauth.Method("opencode", "https://opencode.ai/docs/providers/",
-		"Use `nvidia-team:team` once for client and personal API connections. Manage keys in Users or Security. Enter `provider:key` or paste one API key or OpenAI OAuth entry from `opencode auth export` (a one-item array) or the legacy `auth.json`. Use a dedicated login so only Remote renews it.")
+		"Use `nvidia-team:team` once for team and personal API connections. Manage keys in Harnesses. Enter `provider:key` or paste one API key or OpenAI OAuth entry from `opencode auth export` (a one-item array) or the legacy `auth.json`. Use a dedicated login so only Remote renews it.")
 	method.Credentials.Env = []string{"OPENCODE_DISABLE_AUTOUPDATE=1", "OPENCODE_DISABLE_PROJECT_CONFIG=1"}
 	return adapter.Manifest{
 		ID:     service.ProviderOpenCode,
@@ -148,7 +148,7 @@ func (Adapter) Capabilities(ctx context.Context, login adapter.Login) (service.C
 		caps.Source = service.CapabilitySourceLive
 		label := "Kimi K3.1 Pro · NVIDIA"
 		if login.ModelProvider == "nvidia-team" {
-			label = "Client · NVIDIA · Kimi K3.1 Pro"
+			label = "Team · NVIDIA · Kimi K3.1 Pro"
 		}
 		caps.Models = []service.ModelCapability{{ID: login.ModelProvider + "/kimi-k3.1-pro", Label: label}}
 		return caps, nil

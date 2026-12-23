@@ -2,11 +2,17 @@ import { useState } from "preact/hooks";
 import { useConfirm } from "@/core/hooks/useConfirm.ts";
 import { useNvidiaPool } from "@/modules/users/hooks/useNvidiaPool.ts";
 import type { NvidiaKey } from "@/modules/users/models/user.ts";
+const presets = [
+  { name: "NVIDIA", url: "https://integrate.api.nvidia.com/v1" },
+  { name: "OpenAI", url: "https://api.openai.com/v1" },
+  { name: "OpenRouter", url: "https://openrouter.ai/api/v1" },
+  { name: "DeepSeek", url: "https://api.deepseek.com/v1" },
+];
 const blank = {
   id: "",
   label: "",
-  provider: "NVIDIA",
-  baseUrl: "https://integrate.api.nvidia.com/v1",
+  provider: presets[0].name,
+  baseUrl: presets[0].url,
   multi: 1,
   recipients: "",
   key: "",
@@ -18,7 +24,14 @@ export function NvidiaPool({ personal = false }: { personal?: boolean }) {
   const [form, setForm] = useState(blank);
   const [open, setOpen] = useState(false);
   const confirm = useConfirm();
+  const [preset, setPreset] = useState(blank.provider);
   function start(row?: NvidiaKey) {
+    setPreset(
+      row
+        ? (presets.find((p) => p.name === row.provider && p.url === row.baseUrl)
+            ?.name ?? "custom")
+        : blank.provider,
+    );
     setForm(
       row
         ? {
@@ -35,8 +48,13 @@ export function NvidiaPool({ personal = false }: { personal?: boolean }) {
     setOpen(true);
   }
   const { recipients, ...fields } = form;
+  const labels = new Set(rows.map((row) => row.label.toLowerCase()));
+  const prefix = fields.provider.trim().slice(0, 58);
+  let suffix = 1;
+  while (labels.has((prefix + " " + suffix).toLowerCase())) suffix++;
   const body = {
     ...fields,
+    label: fields.label.trim() || prefix + " " + suffix,
     shares: recipients
       .split(",")
       .map((s) => s.trim())
@@ -47,7 +65,7 @@ export function NvidiaPool({ personal = false }: { personal?: boolean }) {
     <section class="space-y-3 rounded-lg border border-line bg-surface p-4 text-sm">
       <header class="flex items-center justify-between gap-3">
         <h2 class="font-semibold">
-          {personal ? "Personal" : "Client"} AI connections
+          {personal ? "My API providers" : "Team API providers"}
         </h2>
         <button
           type="button"
@@ -55,7 +73,7 @@ export function NvidiaPool({ personal = false }: { personal?: boolean }) {
           disabled={busy || open}
           onClick={() => start()}
         >
-          Add connection
+          Add provider
         </button>
       </header>
       <p class="text-xs text-ink-300">
@@ -78,22 +96,48 @@ export function NvidiaPool({ personal = false }: { personal?: boolean }) {
         >
           <div class="grid gap-3 sm:grid-cols-2">
             <label>
-              Provider
-              <input
+              API provider
+              <select
                 class={field}
-                required
-                maxLength={64}
-                value={form.provider}
-                onInput={(e) =>
-                  setForm({ ...form, provider: e.currentTarget.value })
-                }
-              />
+                value={preset}
+                onChange={(e) => {
+                  const name = e.currentTarget.value;
+                  const option = presets.find((p) => p.name === name);
+                  setPreset(name);
+                  setForm({
+                    ...form,
+                    provider: option?.name ?? "",
+                    baseUrl: option?.url ?? "",
+                    key: "",
+                  });
+                }}
+              >
+                {presets.map((p) => (
+                  <option key={p.name} value={p.name}>
+                    {p.name}
+                  </option>
+                ))}
+                <option value="custom">OpenAI-compatible (custom)</option>
+              </select>
             </label>
+            {preset === "custom" && (
+              <label>
+                Provider name
+                <input
+                  class={field}
+                  required
+                  maxLength={64}
+                  value={form.provider}
+                  onInput={(e) =>
+                    setForm({ ...form, provider: e.currentTarget.value })
+                  }
+                />
+              </label>
+            )}
             <label>
-              Key label
+              Key label (optional)
               <input
                 class={field}
-                required
                 maxLength={64}
                 placeholder="Production 1"
                 value={form.label}
@@ -111,7 +155,7 @@ export function NvidiaPool({ personal = false }: { personal?: boolean }) {
                 pattern="https://.*"
                 value={form.baseUrl}
                 onInput={(e) =>
-                  setForm({ ...form, baseUrl: e.currentTarget.value })
+                  setForm({ ...form, baseUrl: e.currentTarget.value, key: "" })
                 }
               />
             </label>
@@ -121,9 +165,17 @@ export function NvidiaPool({ personal = false }: { personal?: boolean }) {
                 class={field}
                 type="password"
                 autoComplete="new-password"
-                required={!form.id}
+                required={
+                  !form.id ||
+                  rows.find((row) => row.id === form.id)?.baseUrl !==
+                    form.baseUrl
+                }
                 placeholder={
-                  form.id ? "Leave blank to keep current key" : "Paste API key"
+                  form.id &&
+                  rows.find((row) => row.id === form.id)?.baseUrl ===
+                    form.baseUrl
+                    ? "Leave blank to keep current key"
+                    : "Paste API key"
                 }
                 value={form.key}
                 onInput={(e) =>
@@ -161,12 +213,12 @@ export function NvidiaPool({ personal = false }: { personal?: boolean }) {
           </div>
           <div class="flex flex-wrap gap-2">
             <button class="btn btn-primary btn-sm" disabled={busy}>
-              Save
+              Save provider
             </button>
             <button
               type="button"
               class="btn btn-sm"
-              disabled={busy || !form.key || !form.label}
+              disabled={busy || !form.key || !form.provider || !form.baseUrl}
               onClick={() => void edit({ ...body, action: "test" })}
             >
               Test connection

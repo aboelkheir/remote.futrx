@@ -25,7 +25,7 @@ commits for upgrades. Stock releases do not include these changes.
   Usernames map to username@local.invalid for project membership and audit.
   Google invitations still use real email addresses. Assign roles and share
   only the relevant projects. Do not grant admin solely to connect a provider.
-- For personal OpenCode keys, use Settings → Security or the waiting screen.
+- For personal OpenCode keys, use Settings → Harnesses → My connections or the waiting screen.
   Each registration can add one key per supported provider. Account use still
   requires role permission. Administrators manage removal and replacement.
   Interactive Claude and Codex subscriptions still use the administrator's
@@ -34,21 +34,21 @@ commits for upgrades. Stock releases do not include these changes.
   private projects using the same Git remote when personal credentials must
   remain private. A Git worktree separates edits, not trust.
 - Voice recording is optional. The administrator can configure an OpenAI
-  transcription key in Users. Recording sends audio to OpenAI after stop
+  transcription key in Harnesses → Voice transcription. Recording sends audio to OpenAI after stop
   and can consume API credits. No keys ship in this branch.
 
 ## AI connections
 
-Settings → Users manages client keys. A blank recipient list grants client
+Settings → Harnesses → Team providers manages team keys. A blank recipient list grants team
 access to all members with permission to use the OpenCode gateway account.
 Specify registered addresses to restrict a key to those members.
-Settings → Security manages personal keys, device sign-ins and sharing.
+Settings → Harnesses → My connections manages personal keys, device sign-ins and sharing.
 Use the full directory address for local users, including @local.invalid.
 Demote an administrator before disabling that user. Disabling a member
 revokes sign-in and retains their assignments for later reactivation.
 
 Keep one OpenCode gateway account configured with nvidia-team:team. Pick
-Client & personal APIs in the chat account menu. Discovery uses GET /models
+API providers in the chat account menu. Discovery uses GET /models
 on public HTTPS OpenAI-compatible endpoints and filters known non-chat
 families. Some endpoints list models unavailable for a given plan.
 The multiplier is stored as configuration only. No billing rate is changed.

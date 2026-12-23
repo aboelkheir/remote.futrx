@@ -310,11 +310,11 @@ export function ModelPickerPanel({
               </p>
               <p class="mt-1 text-[12px] leading-5 text-ink-400">
                 {needsSignIn && !auth.isAdmin
-                  ? `Ask a server administrator to set up ${viewed.label}.`
+                  ? `Connect your ${viewed.label} account in Harnesses.`
                   : viewed.disabledReason ||
                     "Log in before selecting this provider."}
               </p>
-              {needsSignIn && auth.isAdmin && (
+              {needsSignIn && (
                 <button
                   type="button"
                   class="btn btn-primary btn-lg mt-4"

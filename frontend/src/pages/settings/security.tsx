@@ -1,5 +1,4 @@
-import { NvidiaPool } from "@/modules/users/ui/NvidiaPool.tsx";
-import { PersonalKey } from "@/modules/harnesses/ui/PersonalKey.tsx";
+import { GoogleOAuthSettings } from "@/modules/auth/ui/GoogleOAuthSettings.tsx";
 import { useAuthContext } from "@/modules/auth/hooks/useAuthContext.ts";
 import { useSecuritySettings } from "@/modules/auth/hooks/useSecuritySettings.ts";
 import { SecuritySettings } from "@/modules/auth/ui/security/SecuritySettings.tsx";
@@ -7,12 +6,11 @@ import { SecuritySettings } from "@/modules/auth/ui/security/SecuritySettings.ts
 /** `/settings/security` */
 export function SecuritySettingsPage() {
   const security = useSecuritySettings(true);
-  const { agentAuth } = useAuthContext();
+  const { auth } = useAuthContext();
   return (
     <div class="space-y-4">
       <SecuritySettings controller={security} />
-      <NvidiaPool personal />
-      <PersonalKey onSaved={agentAuth.assignmentsSaved} />
+      {auth.isAdmin && <GoogleOAuthSettings />}
     </div>
   );
 }
