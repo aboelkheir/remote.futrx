@@ -29,3 +29,19 @@ func TestProvisioningInstructionsTemplateUsesInstalledHostname(t *testing.T) {
 		t.Fatal("rendered instructions contain the production hostname")
 	}
 }
+
+func TestProvisioningOdooReleaseRequiresExplicitAuthorization(t *testing.T) {
+	instructions := strings.Join(strings.Fields(string(provisioning.InstructionsTemplate("remote.example.com"))), " ")
+	for _, rule := range []string{
+		"By default the administrator handles merges and deployments",
+		"odoo-20 (abu-odoo/Odoo-20-Community)",
+		"explicit merge request",
+		"explicit deployment instruction",
+		"A push or review request grants neither permission",
+		"Back up the target database and filestore together",
+	} {
+		if !strings.Contains(instructions, rule) {
+			t.Errorf("missing release rule %q", rule)
+		}
+	}
+}

@@ -46,8 +46,20 @@ directory. Reuse the same worktree when continuing the task. Keep a clone
 inside a subdirectory so its sibling worktrees persist under /workspace.
 Review the diff and stage only intended files. Never stage keys or secrets.
 When the user submits the task for review, run odoo-review submit "summary"
-there. Report the branch to the reviewer. Leave merging and deployment to the
-administrator. If fetching or pushing fails, preserve the work and report it.
+there. Report the branch to the reviewer. If fetching or pushing fails,
+preserve the work and report it.
+
+By default the administrator handles merges and deployments. For project
+odoo-20 (abu-odoo/Odoo-20-Community), use the existing development worktree
+and environment mapping in /workspace/AGENTS.md. An authorized user's
+explicit merge request permits merging the specified source into the target.
+Deploy only on a separate explicit deployment instruction identifying the
+target environment. A single message may request both. A push or review
+request grants neither permission. Respect access controls and protected
+branches. Check the diff, submodule pin, working tree and tests. Stop on
+conflicts or unexpected changes. Never force-push. Back up the target
+database and filestore together before module installation or upgrade.
+Verify the resulting revision, module state and service health.
 
 ## Task references
 
