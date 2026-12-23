@@ -177,6 +177,18 @@ func (v *AccountVault) Open(ctx context.Context, config AccountConfig) (*Account
 	if err != nil {
 		return nil, err
 	}
+	// Cline has one non-secret routing identity. Actual model access is
+	// resolved for the actor on every request by the gateway.
+	if config.Provider == service.ProviderCline && len(accounts.Accounts) == 0 {
+		id, err := newAccountID()
+		if err != nil {
+			return nil, err
+		}
+		accounts = AccountSet{ActiveAccountID: id, Accounts: []AccountRecord{{ID: id, Label: "API providers", ValidatedAt: time.Now(), Credential: json.RawMessage(`{"nvidia-team":{"type":"api_key","key":"gateway"}}`)}}}
+		if err := v.store.SaveHarnessAccounts(ctx, config.Provider, accounts); err != nil {
+			return nil, err
+		}
+	}
 	svc := &AccountService{config: config, store: v.store, accounts: accounts, authorizer: v.authorizer, audit: v.audit}
 	if err := svc.reconcileHost(); err != nil {
 		log.Printf("%s accounts: %v", config.Provider, err)

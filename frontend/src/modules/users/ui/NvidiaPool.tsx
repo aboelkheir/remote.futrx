@@ -65,7 +65,9 @@ export function NvidiaPool({ personal = false }: { personal?: boolean }) {
     <section class="space-y-3 rounded-lg border border-line bg-surface p-4 text-sm">
       <header class="flex items-center justify-between gap-3">
         <h2 class="font-semibold">
-          {personal ? "My API providers" : "Team API providers"}
+          {personal
+            ? "My API providers · Cline & OpenCode"
+            : "Team API providers · Cline & OpenCode"}
         </h2>
         <button
           type="button"
@@ -80,8 +82,8 @@ export function NvidiaPool({ personal = false }: { personal?: boolean }) {
         {personal
           ? "Only you can use your keys until you share them."
           : "Available to all members unless you assign specific users."}{" "}
-        Choose a model in Chat → OpenCode. Keys are tried in order for the same
-        source, endpoint and model.
+        Choose Cline or OpenCode in chat, then select a model. Keys are tried in
+        order for the same source, endpoint and model.
       </p>
       {open && (
         <form

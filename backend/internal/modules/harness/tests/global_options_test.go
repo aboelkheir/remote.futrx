@@ -52,7 +52,7 @@ func TestGlobalSettingsRoutes(t *testing.T) {
 			t.Fatalf("%s settings: %v", d.ID, err)
 		}
 		switch d.ID {
-		case service.ProviderOpenCode, service.ProviderDeepSeek, service.ProviderPi:
+		case service.ProviderCline, service.ProviderOpenCode, service.ProviderDeepSeek, service.ProviderPi:
 			// These adapters support saved accounts but declare no global controls yet.
 			body := request(true, "GET", string(d.ID), "", 200)
 			if len(schema) != 0 || !strings.Contains(body, `"fields":[]`) {
