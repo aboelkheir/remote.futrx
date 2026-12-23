@@ -15,16 +15,13 @@ export function UsersSettingsPage() {
 
   return (
     <div class="space-y-4">
-      {auth.isAdmin && <GoogleOAuthSettings />}
-      {auth.isAdmin && <VoiceTranscriptionSettings />}
-      {auth.isAdmin && <NvidiaPool />}
       <UsersPanel
         currentEmail={auth.email}
         isAdmin={auth.isAdmin}
         users={userDirectory.users}
         loading={userDirectory.loading}
         error={userDirectory.error}
-        canAddUsers={auth.googleOAuthEnabled}
+        googleEnabled={auth.googleOAuthEnabled}
         onAdd={userDirectory.add}
         onRemove={userDirectory.remove}
         onDisabled={userDirectory.setDisabled}
@@ -42,6 +39,18 @@ export function UsersSettingsPage() {
           })
         }
       />
+      {auth.isAdmin && <NvidiaPool />}
+      {auth.isAdmin && (
+        <details class="rounded-card border border-line bg-surface">
+          <summary class="cursor-pointer px-4 py-3 text-sm font-medium">
+            Google sign-in and voice settings
+          </summary>
+          <div class="space-y-4 p-3 pt-0">
+            <GoogleOAuthSettings />
+            <VoiceTranscriptionSettings />
+          </div>
+        </details>
+      )}
     </div>
   );
 }
