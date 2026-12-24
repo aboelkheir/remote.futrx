@@ -1,0 +1,22 @@
+# Import at top level after configuring on_demand_tls in the global options.
+# Arguments: public hostname and private Remote HTTP listener (host:port).
+*.{args[0]} {
+	tls {
+		on_demand
+	}
+	encode zstd gzip
+	@ide {
+		header_regexp Host (?i)^code--[a-z0-9-]+[.]
+		not path /internal /internal/*
+	}
+	handle @ide {
+		# Remote authenticates the user, resolves the running installation,
+		# and strips credentials before contacting the project container.
+		reverse_proxy {args[1]} {
+			stream_close_delay 5m
+		}
+	}
+	handle {
+		respond 404
+	}
+}
