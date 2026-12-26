@@ -1,0 +1,27 @@
+[Unit]
+Description=Disposable Odoo QA %i
+StartLimitIntervalSec=60
+StartLimitBurst=6
+[Service]
+Type=oneshot
+User=remoteqa
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectProc=invisible
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+PrivateDevices=yes
+TemporaryFileSystem=/workspace:ro /run:ro /tmp:rw,size=1500M,mode=1777
+BindReadOnlyPaths=/workspace/development/odoo /workspace/development/enterprise /workspace/development/custom_addons
+MemoryMax=2200M
+CPUQuota=150%
+TasksMax=256
+TimeoutStartSec=900
+LimitFSIZE=256M
+StandardOutput=truncate:/var/log/remote-qa/%i.log
+StandardError=inherit
+ExecStart=/opt/remote-qa/dispatch /opt/remote-qa/worker %i

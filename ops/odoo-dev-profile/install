@@ -1,0 +1,36 @@
+#!/bin/bash
+set -euo pipefail
+[[ $(hostname) == odoo-iner && $(id -u) == 0 ]]
+cd "$(dirname "$0")"
+id remoteqa >/dev/null 2>&1 || useradd -r -M -s /usr/sbin/nologin remoteqa
+id remoteqagit >/dev/null 2>&1 || useradd -r -M -s /usr/sbin/nologin remoteqagit
+mkdir -p /opt/remote-qa/{debs/partial,tools} /var/log/remote-qa
+if [[ ! -x /opt/remote-qa/tools/usr/bin/wkhtmltopdf ]]; then
+    apt-get -o Dir::Cache::archives=/opt/remote-qa/debs --download-only --no-install-recommends -y install python3.12-venv wkhtmltopdf poppler-utils python3-websocket
+    for deb in /opt/remote-qa/debs/*.deb; do dpkg-deb -x "$deb" /opt/remote-qa/tools; done
+fi
+install -m755 dispatch worker /opt/remote-qa/
+install -m755 remote-dev /usr/local/bin/
+install -m644 remote-qa@.* /etc/systemd/system/
+install -Dm644 github.conf /etc/systemd/system/remote-qa@github.service.d/github.conf
+install -Dm644 limits.conf '/etc/systemd/system/system-remote\x2dqa.slice.d/limits.conf'
+python3 - <<'PY'
+import os
+import stat
+from pathlib import Path
+
+fd = os.open('/workspace/AGENTS.md', os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK)
+info = os.fstat(fd)
+if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+    raise SystemExit('Expected standalone project instructions')
+with os.fdopen(fd, 'r+') as output:
+    block = Path('instructions.md').read_text()
+    if block.splitlines()[0] not in output.read().splitlines():
+        output.write('\n' + block)
+PY
+systemctl daemon-reload
+for job in check test suite ui github; do
+    file=/workspace/.remote-qa-$job
+    if [[ ! -e $file ]]; then (set -C; : > "$file"); fi
+    systemctl enable --now remote-qa@$job.path
+done

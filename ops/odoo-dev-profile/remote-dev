@@ -1,0 +1,30 @@
+#!/bin/bash
+set -eu
+case ${1:-} in
+  venv)
+    dir=$(mktemp -d)
+    python3 -m venv --without-pip --system-site-packages "$dir"
+    PIP_CONFIG_FILE=/dev/null python3 -m pip --python "$dir/bin/python" install -q --no-index --no-deps --ignore-installed --find-links=/opt/remote-qa/tools/usr/share/python-wheels pip setuptools
+    echo "$dir"
+    exit 0 ;;
+  check|test|suite|ui|github) job=$1 ;;
+  *) echo 'Usage: remote-dev venv|check|test|suite|ui|github' >&2; exit 2 ;;
+esac
+cd /workspace
+file=.remote-qa-$job
+log=/var/log/remote-qa/$job.log
+[[ -f "$file" && ! -L "$file" ]] || exit 2
+exec 9<"$file"
+flock -n 9 || { echo 'Job already running'; exit 1; }
+echo run > "$file"
+for ((i=0;i<930;i++)); do
+    if [[ "$log" -nt "$file" ]] && grep -q '^RESULT=' "$log"; then
+        tail -80 "$log"
+        grep -qx 'RESULT=success' "$log"
+        exit $?
+    fi
+    if ((i%30==0)); then echo "Waiting for $job ($i s)"; fi
+    sleep 1
+done
+echo 'Timed out waiting for a fresh result' >&2
+exit 1

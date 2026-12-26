@@ -1,0 +1,8 @@
+#!/bin/bash
+set -u
+if "$@"; then
+    echo RESULT=success
+else
+    echo RESULT=failure
+    exit 1
+fi

@@ -1,0 +1,63 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+export HOME=$(mktemp -d)
+cd "$HOME"
+export XDG_RUNTIME_DIR="$HOME" PYTHONDONTWRITEBYTECODE=1
+tools=/opt/remote-qa/tools/usr
+export PATH="$tools/bin:/usr/lib/postgresql/16/bin:/usr/bin:/bin"
+export LD_LIBRARY_PATH="$tools/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
+export QT_QPA_PLATFORM=offscreen QT_PLUGIN_PATH="$LD_LIBRARY_PATH/qt5/plugins"
+export PYTHONPATH="$tools/lib/python3/dist-packages"
+export PIP_CONFIG_FILE=/dev/null PIP_NO_INDEX=1 PIP_FIND_LINKS="$tools/share/python-wheels"
+src=/workspace/development
+test ! -e /run/odoo20-db
+test ! -e /workspace/.odoo20-state
+test ! -e /workspace/development/.git
+test ! -e /root/.ssh
+test ! -w "$src/custom_addons"
+test "$(ls /sys/class/net)" = lo
+echo 'Private network, hidden runtime and read-only source checks passed'
+python3 -m venv --without-pip --system-site-packages venv
+python3 -m pip --python venv/bin/python install --disable-pip-version-check --no-deps --ignore-installed -q setuptools==68.1.2
+venv/bin/python -c 'import setuptools,websocket; print("venv",setuptools.__version__,"websocket",websocket.__version__)'
+initdb -D db -A trust --locale=C.UTF-8 -U qa_admin >/dev/null
+pg_ctl -D db -o "-k $HOME -c listen_addresses='' -p 5552" -l pg.log -w start
+trap 'pg_ctl -D db -m immediate -w stop' EXIT
+export PGHOST="$HOME" PGPORT=5552
+createuser -U qa_admin --no-superuser --createdb remoteqa
+createdb qa
+psql -X -d qa -Atc "select current_database(),current_user,current_setting('is_superuser');"
+case "$1" in
+check)
+    venv/bin/python "$src/odoo/odoo-bin" --version
+    google-chrome --version
+    timeout 40 google-chrome --headless --no-sandbox --disable-dev-shm-usage --disable-gpu --dump-dom 'data:text/html,<script>document.write(6*7)</script>' 2>chrome.log | grep -q '42</body>' || { tail -5 chrome.log; exit 1; }
+    printf '<p>Odoo QA PDF</p>' | wkhtmltopdf -q - - | pdftotext - - | grep 'Odoo QA PDF'
+    ;;
+test|suite|ui)
+    case "$1" in
+        test) tags='/iner_pos:TestControls.test_post_now,/iner_purchase:TestPurchase.test_vendor_form_onchange' ;;
+        suite) tags='/iner_pos,/iner_purchase' ;;
+        ui) tags='hoot/iner_pos' ;;
+    esac
+    args=(server --db_host="$HOME" --db_port=5552 -d qa --data-dir="$HOME/data"
+          --addons-path="$src/enterprise,$src/odoo/addons,$src/custom_addons"
+          --http-interface=127.0.0.1 --http-port=18933 --max-cron-threads=0 --stop-after-init)
+    run_odoo(){
+        local rc=0
+        venv/bin/python "$src/odoo/odoo-bin" "${args[@]}" "$@" >odoo.log 2>&1 || rc=$?
+        grep -E 'Starting Test|Modules loaded|tests.result| ERROR | CRITICAL |Modules updated' odoo.log | tail -35 || true
+        if ((rc)); then tail -25 odoo.log; return "$rc"; fi
+    }
+    run_odoo -i iner_pos,iner_purchase --test-tags="$tags"
+    grep -Eq '0 failed, 0 error.*of [1-9][0-9]* tests?' odoo.log || { tail -10 odoo.log; exit 1; }
+    if [[ $1 == test ]]; then
+        grep -Fq 'TestControls.test_post_now' odoo.log
+        grep -Fq 'TestPurchase.test_vendor_form_onchange' odoo.log
+        run_odoo -u iner_pos,iner_purchase
+        test "$(psql -X -d qa -Atc "select count(*) from ir_module_module where name in ('iner_pos','iner_purchase') and state='installed'")" = 2
+        echo 'Both module upgrades verified in disposable DB'
+    fi ;;
+*) exit 2 ;;
+esac

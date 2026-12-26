@@ -1,0 +1,9 @@
+# Odoo project development checks
+
+Install from an operator-controlled copy outside the writable workspace with `bash install` as the project administrator inside the odoo-iner LXD instance. This profile targets the existing Ubuntu Noble image with systemd, PostgreSQL 16, Python 3.12, pip, dpkg-dev, Chrome, the Odoo dependencies and pinned GitHub SSH host keys. The installer extracts missing PDF and Python tools under /opt without replacing the web service's packages. Verify the staged pip and setuptools wheel versions after distribution updates.
+
+Run `remote-dev check`, `remote-dev github` and `remote-dev test` in Workspace mode. See instructions.md for coverage. Only enable this profile in a trusted development project. Each fixed file trigger starts a specific unit. The service ignores request contents. Test code runs as remoteqa with read-only source mounts, private loopback and temporary storage. The separate Git reader runs as remoteqagit with a unit-scoped identity and fixed remote and refs. It never runs repository code. No sandbox setting or other project is changed.
+
+The profile does not harden existing chat accounts, revoke prior network exceptions, or protect files already readable by the project. The QA database contains synthetic data. Sources include uncommitted edits. Test output is project-visible. Don't put credentials in tests. An operator can stage reviewed wheels in /opt/remote-qa/tools/usr/share/python-wheels. The distribution PDF tool supports basic rendering and may differ from patched Qt builds.
+
+Inspect failed jobs using `systemctl status remote-qa@test.service` and /var/log/remote-qa/test.log. To disable triggers run `systemctl disable --now remote-qa@{check,test,suite,ui,github}.path` in Bash and stop any running jobs. Remove the managed instructions section if retiring this profile.

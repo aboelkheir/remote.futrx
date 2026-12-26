@@ -1,0 +1,4 @@
+[Path]
+PathChanged=/workspace/.remote-qa-%i
+[Install]
+WantedBy=multi-user.target
